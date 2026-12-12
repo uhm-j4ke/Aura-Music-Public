@@ -1,0 +1,235 @@
+package dev.aura.music.data
+
+import androidx.room.withTransaction
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.URI
+import java.util.Locale
+import kotlinx.serialization.Required
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+
+@Serializable
+internal data class BackupTrack(val track: Track, val local: Boolean)
+
+@Serializable
+internal data class LibraryBackup(
+    @Required val format: String = "dev.aura.music.library",
+    @Required val version: Int = 1,
+    val playlists: List<Playlist>,
+    val entries: List<Entry>,
+    val likes: List<String>,
+    val tracks: List<BackupTrack>,
+    val settings: Map<String, String>,
+)
+
+internal const val MISSING_LOCAL_STATUS = "Local file missing"
+internal const val LOCAL_LIKES_ID = "aura-restored-local-favourites"
+internal const val LIBRARY_PIN_SETTING = "libraryPins"
+private const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
+private val backupJson = Json { encodeDefaults = true }
+private val videoId = Regex("[A-Za-z0-9_-]{11}")
+private val portableBooleans = setOf(
+    "coverPhotoBackground", "fullCoverBackground", "spotifyLiveBlur", "dockMinimised", "vibrantDockBlur",
+    "solidBlackBackground", "reducedMotion", "predictedSwipe", "infinitePlayback", "offlineOnly", "wifiOnly", "smartDownloads",
+    dev.aura.music.ui.STAGGERED_ENTRANCES, dev.aura.music.ui.SCROLL_STAGGERED_ENTRANCES,
+) + dev.aura.music.ui.InterfaceStyle.available.map { dev.aura.music.ui.songOutlineKey(it) }
+private val portableChoices = mapOf(
+    "theme" to setOf("Light", "Dark"),
+    "appBackground:Classic" to setOf("Solid", "ArtworkBlur"),
+    "appBackground:Spotify" to setOf("Solid", "ArtworkBlur"),
+    "appBackground:Pulse" to setOf("Solid", "ArtworkBlur"),
+    "appBackground:Ember" to setOf("Solid", "ArtworkBlur"),
+    "interfaceStyle" to setOf("Classic", "Pulse", "Expressive", "Unique", "Spotify", "Ember"),
+    "playerLayout" to setOf("Classic", "Pulse", "Original", "Apple inspired", "Expressive", "Material expressive", "Unique", "Spotify", "Ember"),
+    dev.aura.music.ui.EMBER_PLAYER_BACKGROUND to setOf("Solid", "Blur", "FullCover", "Colours"),
+    "classicShroud" to setOf("White", "Black"),
+    "effects" to setOf("Full", "Balanced", "Lite"),
+    dev.aura.music.ui.MOTION_STYLE to (dev.aura.music.ui.MotionStyle.entries.map { it.name }.toSet() + "Uniform"),
+    "backdropVersion" to setOf("3"),
+    "appearanceVersion" to setOf("2"),
+    "dockLayout" to setOf("Unified", "Split"),
+    "uniqueDockLayout" to setOf("Unified", "Split"),
+    "pulseDockLayout" to setOf("Unified", "Split"),
+    "pulsePlaylistView" to setOf("List", "Grid"),
+    "spotifyDockLayout" to setOf("Unified", "Split"),
+    "emberDockLayout" to setOf("Unified", "Split"),
+    "emberPlaylistView" to setOf("List", "Grid"),
+    "classicPlaylistView" to setOf("Grid", "List"),
+    "expressivePlaylistView" to setOf("Grid", "List"),
+    "uniquePlaylistView" to setOf("Grid", "List"),
+    "spotifyPlaylistView" to setOf("Grid", "List"),
+    "libraryPlaylistSort" to setOf("Recent", "Title", "ReverseTitle"),
+    "libraryLocalSort" to setOf("Recent", "Title", "ReverseTitle"),
+)
+private val portableNumbers = mapOf(
+    "cacheLimit" to 0..8192, "concurrentDownloads" to 1..8,
+    "smartDownloadLimit" to 0..8192, "smartDownloadPlays" to 1..10, "lyricOffset" to -15000..15000,
+    "lyricSize" to 12..48,
+)
+
+internal fun portableLibrarySettings(values: Map<String, String>, playlistIds: Set<String> = emptySet()): Map<String, String> =
+    values.filter { (key, value) ->
+        when {
+            key in portableBooleans -> value == "true" || value == "false"
+            key in portableChoices -> value in portableChoices.getValue(key)
+            key in portableNumbers -> value.toIntOrNull()?.let { it in portableNumbers.getValue(key) } == true
+            else -> false
+        }
+    }.mapValues { (key, value) ->
+        if (key == dev.aura.music.ui.MOTION_STYLE) dev.aura.music.ui.MotionStyle.from(value).name else value
+    } + values[LIBRARY_PIN_SETTING]?.lineSequence()?.filter(playlistIds::contains)?.distinct()
+        ?.joinToString("\n")?.let { mapOf(LIBRARY_PIN_SETTING to it) }.orEmpty()
+
+// These hosts serve public catalogue thumbnails. Reject query strings, credentials and device paths.
+private fun portableArtwork(source: String?): String? {
+    val uri = source?.let { runCatching { URI(it) }.getOrNull() } ?: return null
+    return source.takeIf {
+        uri.scheme == "https" && uri.host in setOf("i.ytimg.com", "lh3.googleusercontent.com", "yt3.ggpht.com") &&
+            uri.userInfo == null && uri.port == -1 && uri.rawQuery == null && uri.rawFragment == null
+    }
+}
+
+private fun BackupTrack.portable() = copy(track = track.copy(source = null, artwork = portableArtwork(track.artwork),
+    downloadAllowed = !local && track.downloadAllowed))
+
+private fun Playlist.portable() = copy(artwork = portableArtwork(artwork), sourceLink = null)
+
+internal fun LibraryBackup.writeTo(output: OutputStream) {
+    val data = backupJson.encodeToString(this).encodeToByteArray()
+    require(data.size <= MAX_BACKUP_BYTES) { "This library is too large for an Aura backup file." }
+    output.write(data)
+}
+
+internal fun readLibraryBackup(input: InputStream, checkCancelled: () -> Unit = {}): LibraryBackup {
+    val bytes = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        checkCancelled()
+        val count = input.read(buffer)
+        if (count < 0) break
+        require(bytes.size() + count <= MAX_BACKUP_BYTES) { "This backup file is too large." }
+        bytes.write(buffer, 0, count)
+    }
+    val data = bytes.toByteArray()
+    val backup = try {
+        backupJson.decodeFromString<LibraryBackup>(data.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
+    } catch (_: SerializationException) {
+        throw IllegalArgumentException("Choose a library backup made in Aura.")
+    } catch (_: java.nio.charset.CharacterCodingException) {
+        throw IllegalArgumentException("The backup is not valid UTF-8.")
+    }
+    require(backup.format == "dev.aura.music.library" && backup.version == 1) { "This Aura backup format is unsupported." }
+    val playlistIds = backup.playlists.map { it.id }.toSet()
+    val trackIds = backup.tracks.map { it.track.id }.toSet()
+    require(playlistIds.size == backup.playlists.size && LIKED_PLAYLIST_ID !in playlistIds &&
+        trackIds.size == backup.tracks.size && backup.entries.distinctBy { it.id }.size == backup.entries.size &&
+        backup.playlists.all { it.id.isNotBlank() && it.title.isNotBlank() } &&
+        backup.tracks.all { it.track.id.isNotBlank() && (it.local || videoId.matches(it.track.id)) } &&
+        backup.entries.all { it.id.isNotBlank() && it.playlistId in playlistIds && it.position >= 0 &&
+            (it.trackId == null || it.trackId in trackIds) } &&
+        backup.likes.all { it in trackIds }
+    ) { "This backup contains invalid playlist or song data." }
+    return backup.copy(
+        playlists = backup.playlists.map { it.portable() },
+        tracks = backup.tracks.map { it.portable() },
+        settings = portableLibrarySettings(backup.settings, playlistIds),
+    )
+}
+
+internal suspend fun LibraryDb.captureLibraryBackup(settings: Map<String, String>): LibraryBackup = withTransaction {
+    val dao = library()
+    val playlists = dao.allPlaylists().filter { it.id != LIKED_PLAYLIST_ID }
+    val playlistIds = playlists.mapTo(hashSetOf()) { it.id }
+    val entries = dao.allEntries().filter { it.playlistId in playlistIds }
+    val likes = dao.likedRecords().map { it.trackId }
+    val wanted = entries.mapNotNullTo(likes.toHashSet()) { it.trackId }
+    val tracks = dao.allTracks().filter { it.id in wanted && (it.source != null || videoId.matches(it.id)) }
+        .map { BackupTrack(it, it.source != null).portable() }
+    val trackIds = tracks.mapTo(hashSetOf()) { it.track.id }
+    LibraryBackup(playlists = playlists.map { it.portable() },
+        entries = entries.map { row ->
+            if (row.trackId == null || row.trackId in trackIds) row
+            else row.copy(trackId = null, status = "Pending", confidence = 0.0)
+        }, likes = likes.filter { it in trackIds }, tracks = tracks,
+        settings = portableLibrarySettings(settings, playlistIds))
+}
+
+private fun localTags(title: String, artist: String, album: String) =
+    listOf(title, artist, album).map { it.trim().lowercase(Locale.ROOT) }
+
+internal class LocalTrackMatches(tracks: List<Track>) {
+    private val local = tracks.filter { it.source != null }
+    private val byId = local.associateBy { it.id }
+    private val byTags = local.groupBy { localTags(it.title, it.artist, it.album) }
+
+    fun find(title: String, artist: String, album: String, duration: Long, id: String? = null): Track? =
+        id?.let(byId::get) ?: byTags[localTags(title, artist, album)]?.filter {
+            duration <= 0 || it.duration <= 0 || kotlin.math.abs(it.duration - duration) <= 2000
+        }?.singleOrNull()
+}
+
+internal suspend fun LibraryDb.restoreLibrary(backup: LibraryBackup, merge: Boolean) = withTransaction {
+    val dao = library()
+    val matches = LocalTrackMatches(dao.allTracks())
+    val resolved = backup.tracks.associate { (track, local) ->
+        track.id to if (local) matches.find(track.title, track.artist, track.album, track.duration, track.id)?.id else track.id
+    }
+    if (!merge) {
+        dao.clearUserPlaylists(LIKED_PLAYLIST_ID)
+        dao.clearPlaylistEntries(LIKED_PLAYLIST_ID)
+        dao.clearLikes()
+    }
+    dao.insertMissingTracks(backup.tracks.filterNot { it.local }.map { it.track })
+    val existing = dao.allPlaylists().mapTo(hashSetOf()) { it.id }
+    val currentRows = dao.allEntries()
+    val currentById = currentRows.associateBy { it.id }
+    val currentByPlaylist = currentRows.groupBy { it.playlistId }
+    val incomingByPlaylist = backup.entries.groupBy { it.playlistId }
+    val newRows = mutableListOf<Entry>()
+    for (playlist in backup.playlists) {
+        if (playlist.id !in existing) dao.playlist(playlist)
+        var position = (currentByPlaylist[playlist.id]?.maxOfOrNull { it.position } ?: -1) + 1
+        for (row in incomingByPlaylist[playlist.id].orEmpty().sortedBy { it.position }) {
+            val trackId = row.trackId?.let(resolved::get)
+            val incoming = row.copy(trackId = trackId, status = when {
+                row.trackId != null && trackId == null -> MISSING_LOCAL_STATUS
+                trackId != null -> "Matched"
+                row.status == "Matched" -> "Pending"
+                else -> row.status
+            })
+            val current = currentById[row.id]
+            when {
+                current == null -> newRows += incoming.copy(position = position++)
+                current.playlistId == row.playlistId && current.status == MISSING_LOCAL_STATUS && trackId != null ->
+                    newRows += current.copy(trackId = trackId, status = "Matched")
+            }
+        }
+    }
+    dao.entries(newRows)
+    val likes = backup.likes.mapNotNull(resolved::get).distinct()
+    val saved = dao.allSaved().associateBy { it.trackId }
+    dao.saveAll(likes.map { (saved[it] ?: SavedTrack(it)).copy(liked = true) })
+    dao.ensureLikedPlaylist()
+
+    // Local favourites whose audio has not been added on this device remain visible for review.
+    val unresolved = backup.likes.filter { resolved[it] == null }.toSet()
+    if (dao.findPlaylist(LOCAL_LIKES_ID) != null) {
+        val available = backup.tracks.filter { it.local && resolved[it.track.id] in likes }
+            .map { "local-like:${it.track.id}" }
+        available.chunked(500).forEach { dao.removeEntries(LOCAL_LIKES_ID, it) }
+    }
+    if (unresolved.isNotEmpty()) {
+        if (dao.findPlaylist(LOCAL_LIKES_ID) == null)
+            dao.playlist(Playlist(id = LOCAL_LIKES_ID, title = "Restore local favourites"))
+        val current = dao.playlistEntries(LOCAL_LIKES_ID)
+        val ids = current.mapTo(hashSetOf()) { it.id }
+        var position = (current.maxOfOrNull { it.position } ?: -1) + 1
+        dao.entries(backup.tracks.filter { it.track.id in unresolved && "local-like:${it.track.id}" !in ids }.map { (track) ->
+            Entry(id = "local-like:${track.id}", playlistId = LOCAL_LIKES_ID, position = position++,
+                title = track.title, artist = track.artist, album = track.album, duration = track.duration, status = MISSING_LOCAL_STATUS)
+        })
+    }
+}

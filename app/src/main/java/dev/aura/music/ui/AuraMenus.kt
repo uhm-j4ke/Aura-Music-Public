@@ -1,0 +1,68 @@
+package dev.aura.music.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+
+@Composable
+internal fun auraMenuShape(sheet: Boolean = false): RoundedCornerShape = when {
+    LocalPulseInterface.current -> if (sheet) RoundedCornerShape(topStart = 32.dp, topEnd = 24.dp)
+        else RoundedCornerShape(topStart = 26.dp, topEnd = 16.dp, bottomEnd = 26.dp, bottomStart = 16.dp)
+    LocalClassicInterface.current -> if (sheet) RoundedCornerShape(topStart = 21.dp, topEnd = 21.dp) else RoundedCornerShape(14.dp)
+    LocalEmberInterface.current -> if (sheet) RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp) else RoundedCornerShape(16.dp)
+    else -> if (sheet) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp) else RoundedCornerShape(11.dp)
+}
+
+@Composable
+internal fun auraMenuSurface(): Color {
+    val surface = MaterialTheme.colorScheme.surface
+    val light = surface.luminance() > .37f
+    return when {
+        LocalPulseInterface.current -> if (light) Color(0xffeedbf8) else lerp(surface, Color(0xff654079), .32f)
+        LocalClassicInterface.current -> if (light) Color(0xfffffaf3) else Color(0xff292522)
+        LocalEmberInterface.current -> if (light) Color(0xffffeee3) else Color(0xff332226)
+        else -> if (light) Color(0xfff5f5f2) else Color(0xff26272a)
+    }
+}
+
+@Composable
+internal fun auraMenuInk(): Color = if (auraMenuSurface().luminance() > .37f) Color(0xff201c23) else Color(0xfffbf7fc)
+
+@Composable
+internal fun auraMenuBorder() = BorderStroke(1.dp,
+    auraMenuInk().copy(alpha = if (LocalClassicInterface.current) .16f else .12f))
+
+@Composable
+internal fun AuraPopup(
+    expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit,
+) {
+    DropdownMenu(expanded, onDismissRequest, modifier = Modifier.widthIn(min = 172.dp, max = 312.dp),
+        offset = DpOffset(0.dp, 5.dp), shape = auraMenuShape(), containerColor = auraMenuSurface(),
+        tonalElevation = 0.dp, shadowElevation = if (LocalClassicInterface.current) 5.dp else 9.dp,
+        border = auraMenuBorder(),
+        content = content)
+}
+
+@Composable
+internal fun AuraMenuItem(
+    text: @Composable () -> Unit, onClick: () -> Unit, enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null, trailingIcon: (@Composable () -> Unit)? = null,
+) {
+    val ink = auraMenuInk()
+    DropdownMenuItem(text = text, onClick = onClick, enabled = enabled, leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon, contentPadding = PaddingValues(horizontal = 15.dp),
+        colors = MenuDefaults.itemColors(textColor = ink, leadingIconColor = ink, trailingIconColor = ink))
+}

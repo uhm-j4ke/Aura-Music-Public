@@ -1,0 +1,29 @@
+# Local build/editor state
+.gradle/
+.kotlin/
+.idea/
+**/build/
+local.properties
+*.iml
+.DS_Store
+node_modules/
+
+# Credentials, signing material, private diagnostics and local user data
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+.env
+.env.*
+!.env.example
+secrets/
+private/
+Aura-diagnostics-*.json
+*.db
+*.db-shm
+*.db-wal
+
+# Release payloads belong in GitHub Releases, not source control
+*.apk
+*.aab

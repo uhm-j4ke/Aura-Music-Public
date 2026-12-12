@@ -1,0 +1,331 @@
+package dev.aura.music.ui
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import dev.aura.music.data.Track
+
+@Composable
+internal fun AppearanceSettings(
+    page: SettingsPage,
+    prefs: Map<String, String>,
+    currentTrack: Track?,
+    set: (Map<String, String>) -> Unit,
+    open: (SettingsPage) -> Unit,
+) {
+    val interfaceStyle = InterfaceStyle.from(prefs["interfaceStyle"])
+    val playerLayout = PlayerLayout.from(prefs["playerLayout"])
+    val dark = !usesLightTheme(prefs)
+    val playerBackground = PlayerBackground.selected(prefs)
+    val interfaceBackground = appBackground(prefs, interfaceStyle)
+    val motion = LocalInterfaceMotion.current
+    val appMotion = LocalAppMotion.current
+    val reducedMotion = prefs["reducedMotion"] == "true"
+    val motionStyle = MotionStyle.from(prefs[MOTION_STYLE])
+    val track = currentTrack ?: Track("appearance-preview", "Track title", "Artist")
+    when (page) {
+        SettingsPage.Appearance -> {
+            SettingsPanel(spacing = 0.dp) {
+                SettingsLink(SettingsPage.Interface, "Home, Search and Library · ${interfaceStyle.label}", open)
+                HorizontalDivider()
+                SettingsLink(SettingsPage.Player, "Now Playing controls · ${playerLayout.label}", open)
+                HorizontalDivider()
+                SettingsLink(SettingsPage.Theme, if (dark) "Dark" else "Light", open)
+                HorizontalDivider()
+                SettingsLink(SettingsPage.AppIcon, "Home screen and app drawer", open)
+            }
+            SettingsPanel(spacing = 0.dp) {
+                SettingsLink(SettingsPage.Background, "${interfaceBackground.label} · ${playerBackground.label}", open)
+                HorizontalDivider()
+                val motionLabel = when {
+                    reducedMotion -> "Reduced motion"
+                    appMotion?.systemAnimations == false -> "Android animations off"
+                    appMotion?.batterySaver == true -> "Battery Saver"
+                    motionStyle != MotionStyle.MatchAppearance -> motionStyle.label
+                    else -> "Animations on"
+                }
+                SettingsLink(SettingsPage.Dock, "${effectiveDockLayout(prefs).label} dock · $motionLabel", open)
+            }
+        }
+        SettingsPage.Interface -> {
+            AppearanceOptions(InterfaceStyle.available.map { it.label }, interfaceStyle.label) {
+                set(mapOf("interfaceStyle" to it))
+            }
+            SettingsPanel {
+                SettingToggle("Blurred song outlines", songOutlinePreference(prefs, interfaceStyle),
+                    summary = "Show artwork-tinted song tiles in ${interfaceStyle.label}.") { enabled ->
+                    set(mapOf(songOutlineKey(interfaceStyle) to enabled.toString()))
+                }
+            }
+            Text("Preview", style = MaterialTheme.typography.titleMedium)
+            Crossfade(interfaceStyle, animationSpec = tween(if (motion) 180 else 0), label = "interface-preview") { style ->
+                PreviewPhone("${style.label} app interface") { InterfacePreview(style, track, prefs) }
+            }
+            SettingsPanel { SettingsLink(SettingsPage.Background, interfaceBackground.label, open) }
+        }
+        SettingsPage.Player -> {
+            AppearanceOptions(PlayerLayout.available.map { it.label }, playerLayout.label) {
+                set(playerLayoutPreset(PlayerLayout.from(it)))
+            }
+            if (playerLayout == PlayerLayout.Classic) {
+                Text("Classic shroud", style = MaterialTheme.typography.titleMedium)
+                AppearanceDescription("White uses red controls. Black uses blue.")
+                AppearanceOptions(ClassicShroud.entries.map { it.name }, ClassicShroud.from(prefs[ClassicShroud.preferenceKey]).name) {
+                    set(mapOf(ClassicShroud.preferenceKey to it))
+                }
+            }
+            Text("Preview", style = MaterialTheme.typography.titleMedium)
+            Crossfade(playerLayout, animationSpec = tween(if (motion) 180 else 0), label = "player-preview") { layout ->
+                PreviewPhone("${layout.label} player layout") { PlayerPreview(layout, track, prefs) }
+            }
+            SettingsPanel { SettingsLink(SettingsPage.Background, playerBackground.label, open) }
+        }
+        SettingsPage.Theme -> SettingsPanel {
+            AppearanceOptions(listOf("Dark", "Light"), if (dark) "Dark" else "Light") { set(mapOf("theme" to it)) }
+        }
+        SettingsPage.AppIcon -> LauncherIconSettings()
+        SettingsPage.Background -> {
+            SettingsPanel {
+                Text("App background", style = MaterialTheme.typography.titleMedium)
+                AppearanceDescription("Solid black applies to browsing and Settings across appearances.")
+                AppearanceOptions(AppBackground.entries.map { it.label }, interfaceBackground.label) { label ->
+                    set(appBackgroundSettings(interfaceStyle, AppBackground.entries.first { it.label == label }))
+                }
+            }
+            SettingsPanel {
+                Text("Now Playing background", style = MaterialTheme.typography.titleMedium)
+                val options = PlayerBackground.options(playerLayout)
+                AppearanceOptions(options.map { it.label }, playerBackground.label) { label ->
+                    set(options.first { it.label == label }.settings(playerLayout))
+                }
+                val explanation = when (playerBackground) {
+                    PlayerBackground.Colours -> "An abstract gradient sampled from the cover."
+                    PlayerBackground.Blur -> "The cover itself, softened behind the controls."
+                    PlayerBackground.FullCover, PlayerBackground.LiveBlur, PlayerBackground.Solid -> null
+                }
+                explanation?.let { AppearanceDescription(it) }
+                if (currentTrack?.artwork != null && playerBackground in setOf(PlayerBackground.Colours, PlayerBackground.Blur)) {
+                    val look = rememberPlayerLook(currentTrack.artwork)
+                    Box(Modifier.fillMaxWidth().height(66.dp).clip(RoundedCornerShape(12.dp))) {
+                        ArtworkBackdrop(look, moving = false)
+                        if (playerBackground == PlayerBackground.Blur) PlayerSoftCover(currentTrack.artwork, look.foreground)
+                    }
+                }
+            }
+        }
+        SettingsPage.Dock -> {
+            SettingsPanel {
+                Text("Motion style", style = MaterialTheme.typography.titleMedium)
+                AppearanceOptions(MotionStyle.entries.map { it.label }, motionStyle.label) { label ->
+                    set(mapOf(MOTION_STYLE to MotionStyle.entries.first { it.label == label }.name))
+                }
+                HorizontalDivider()
+                AppearanceSwitch("Staggered entrances", "Bring rows in one by one when a section opens.",
+                    prefs[STAGGERED_ENTRANCES] != "false") {
+                    set(mapOf(STAGGERED_ENTRANCES to it.toString()))
+                }
+                HorizontalDivider()
+                AppearanceSwitch("Stagger on scroll", "Reveal song rows while you scroll.",
+                    scrollStaggerEnabled(prefs)) {
+                    set(mapOf(SCROLL_STAGGERED_ENTRANCES to it.toString()))
+                }
+            }
+            SettingsPanel {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Rounded.Dock, null, Modifier.size(20.dp))
+                    Text("Dock layout", style = MaterialTheme.typography.titleMedium)
+                }
+                val dockKey = dockLayoutPreference(interfaceStyle)
+                AppearanceOptions(DockLayout.entries.map { it.label }, effectiveDockLayout(prefs).label) {
+                    set(mapOf(dockKey to it))
+                }
+                AppearanceSwitch("Minimise mini-player", "Show the cover alone after 10 seconds of inactivity.",
+                    prefs["dockMinimised"] == "true") { set(mapOf("dockMinimised" to it.toString())) }
+                if (liveDockBlurSupported() && prefs["effects"] != "Lite") {
+                    HorizontalDivider()
+                    AppearanceSwitch("Vibrant dock blur", "Bring out the colours in the live blur.",
+                        prefs[VIBRANT_DOCK_BLUR] == "true") {
+                        set(mapOf(VIBRANT_DOCK_BLUR to it.toString()))
+                    }
+                }
+            }
+            SettingsPanel {
+                AppearanceSwitch("Reduce motion", "Use fewer transitions and keep artwork still.",
+                    reducedMotion) {
+                    set(mapOf("reducedMotion" to it.toString()))
+                }
+                if (!reducedMotion) {
+                    when {
+                        appMotion?.systemAnimations == false -> AppearanceDescription(
+                            "Android animations are off. Turn them on in Android settings to restore motion in Aura.")
+                        appMotion?.batterySaver == true -> AppearanceDescription(
+                            "Battery Saver pauses artwork motion, seek waves and live dock blur. Tabs and buttons still animate.")
+                        else -> Unit
+                    }
+                }
+                HorizontalDivider()
+                AppearanceSwitch("Predicted swipe", "Preview the previous screen as you swipe back.",
+                    prefs[PREDICTED_SWIPE] != "false") {
+                    set(mapOf(PREDICTED_SWIPE to it.toString()))
+                }
+                HorizontalDivider()
+                AppearanceSwitch("Lightweight effects", "Use a static dock surface and stop animated background colours.",
+                    prefs["effects"] == "Lite") {
+                    set(mapOf("effects" to if (it) "Lite" else "Balanced"))
+                }
+            }
+        }
+        else -> Unit
+    }
+}
+
+@Composable
+private fun AppearanceDescription(text: String) {
+    Text(text, color = Muted, style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun AppearanceSwitch(
+    label: String,
+    summary: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    SettingToggle(label, checked, summary, onChange)
+}
+
+@Composable
+private fun AppearanceOptions(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    ChoiceStrip("Options", options, selected, onSelect)
+}
+
+@Composable
+private fun PreviewPhone(label: String, content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val width = minOf(220.dp, maxWidth)
+        val outline = RoundedCornerShape(20.dp)
+        Layout(
+            content = { Box(Modifier.fillMaxSize()) { content() } },
+            modifier = Modifier.width(width).height(width * 1.98f).clip(outline)
+                .background(Color(0xFF161C17)).border(1.dp, LocalContentColor.current.copy(alpha = .4f), outline)
+                .clearAndSetSemantics { contentDescription = label },
+        ) { children, constraints ->
+            val phoneWidth = 390.dp.roundToPx()
+            val phoneHeight = 772.dp.roundToPx()
+            val phone = children.single().measure(Constraints.fixed(phoneWidth, phoneHeight))
+            val scale = constraints.maxWidth.toFloat() / phoneWidth
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                phone.placeWithLayer(0, 0) {
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0f, 0f)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InterfacePreview(style: InterfaceStyle, track: Track, prefs: Map<String, String>) {
+    val light = usesLightTheme(prefs, style)
+    val solidBlack = prefs[SOLID_BLACK_BACKGROUND] == "true"
+    val cover = rememberPlayerLook(track.artwork.takeUnless { solidBlack })
+    val look = remember(style, cover, light, solidBlack) { appInterfaceLook(style, cover, light, solidBlack) }
+    val unique = style == InterfaceStyle.Pulse || style == InterfaceStyle.Unique || style == InterfaceStyle.Spotify
+    val spotify = style == InterfaceStyle.Spotify
+    val ember = style == InterfaceStyle.Ember
+    val recent = remember(track) { listOf(track, Track("appearance-secondary", "Another track", "Artist")) }
+    val theme = remember(look, style) {
+        when (style) {
+            InterfaceStyle.Spotify -> spotifyColorScheme(look)
+            InterfaceStyle.Ember -> emberColorScheme(look)
+            else -> browsingColorScheme(look)
+        }
+    }
+    MaterialTheme(colorScheme = theme, typography = if (unique) uniqueTypography() else classicBrowsingTypography(Typography())) {
+        CompositionLocalProvider(
+            LocalContentColor provides look.foreground,
+            LocalClassicInterface provides (style == InterfaceStyle.Classic),
+            LocalExpressiveInterface provides (style != InterfaceStyle.Classic && !ember),
+            LocalUniqueInterface provides unique,
+            LocalPulseInterface provides (style == InterfaceStyle.Pulse),
+            LocalSpotifyStyle provides spotify,
+            LocalEmberInterface provides ember,
+            LocalSongOutlinePreference provides songOutlinePreference(prefs, style),
+            LocalInterfaceMotion provides false,
+        ) {
+            BrowsingDockLayout(
+                dock = { modifier ->
+                    FloatingPlaybackDock(track, true, 84_000L, 240_000L, "Home", look, false, {}, {}, {}, {},
+                        modifier, layout = effectiveDockLayout(prefs + ("interfaceStyle" to style.label)),
+                        controlsStyle = playerControlsStyle(prefs, false), navigationMotion = false)
+                },
+                backdrop = { AppBackgroundSurface(look, appBackground(prefs, style), track.artwork, false, solidBlack) },
+            ) {
+                HomeContent(recent, emptyList(), "All", false, null, personalMix = recent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerPreview(layout: PlayerLayout, track: Track, prefs: Map<String, String>) {
+    val previewPrefs = prefs + playerLayoutPreset(layout)
+    val backdrop = playerBackdropMode(previewPrefs)
+    val cover = rememberPlayerLook(track.artwork)
+    val controlsStyle = playerControlsStyle(previewPrefs, false)
+    val look = playerPresetLook(cover, layout, backdrop.fullCover, playerUsesLightTheme(previewPrefs),
+        controlsStyle.classicShroud)
+    val unique = layout.usesUniqueLayout
+    val spotify = layout == PlayerLayout.Spotify
+    val ember = layout == PlayerLayout.Ember
+    val typography = if (spotify || unique) uniqueTypography() else Typography()
+    val scheme = when {
+        spotify -> spotifyColorScheme(look)
+        ember -> emberColorScheme(look)
+        else -> browsingColorScheme(look)
+    }
+    MaterialTheme(colorScheme = scheme, typography = typography) {
+        CompositionLocalProvider(
+            LocalContentColor provides look.foreground,
+            LocalExpressiveInterface provides unique,
+            LocalUniqueInterface provides unique,
+            LocalSpotifyStyle provides spotify,
+            LocalEmberInterface provides ember,
+            LocalInterfaceMotion provides false,
+            LocalPlayerControlsStyle provides controlsStyle,
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                if (ember) EmberPlayerBackdrop(look, track.artwork, backdrop, false)
+                else if (backdrop.spotifyLiveBlur) SpotifyLiveBackdrop(look, track.artwork, false)
+                else if ((spotify || layout == PlayerLayout.Pulse) && !backdrop.fullCover && !backdrop.blurredCover) SpotifyBackdrop(look)
+                else {
+                    val shroud = controlsStyle.classicShroud.takeIf { layout == PlayerLayout.Classic }
+                    ArtworkBackdrop(look, false, artwork = track.artwork,
+                        fullScreenCover = backdrop.fullCover, classicShroud = shroud)
+                    if (backdrop.blurredCover) PlayerSoftCover(track.artwork, look.foreground, shroud)
+                }
+                PlayerMainScreen(PlayerViewState(track, playing = true, position = 84_000L, duration = 240_000L),
+                    look, PlayerActions(), motion = false, fullScreenCover = backdrop.fullCover)
+            }
+        }
+    }
+}

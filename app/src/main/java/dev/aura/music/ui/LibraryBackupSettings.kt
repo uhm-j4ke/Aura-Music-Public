@@ -1,0 +1,93 @@
+package dev.aura.music.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.aura.music.MainViewModel
+import dev.aura.music.data.LibraryBackup
+
+@Composable
+internal fun LibraryBackupSettings(vm: MainViewModel) {
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        it?.let(vm::exportLibrary)
+    }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        it?.let(vm::previewLibraryBackup)
+    }
+    SettingsPanel {
+        Text("Save your playlists, liked songs, and portable settings to a file you choose.", color = Muted)
+        Text("Add your audio files again on the new device to match local songs.", color = Muted)
+        TextButton(onClick = { export.launch("Aura-library-backup.json") }, enabled = !vm.backupBusy) {
+            Icon(Icons.Rounded.FileDownload, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Export library backup")
+        }
+        TextButton(onClick = { restore.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
+            enabled = !vm.backupBusy) {
+            Icon(Icons.Rounded.FileUpload, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Restore from backup")
+        }
+        if (vm.backupBusy) AuraProgressBar(Modifier.fillMaxWidth())
+    }
+    vm.libraryBackup?.let { backup ->
+        RestoreLibraryDialog(backup, vm.backupBusy, vm.backupError, vm::closeBackupPreview, vm::restoreBackup)
+    }
+}
+
+@Composable
+internal fun RestoreLibraryDialog(
+    backup: LibraryBackup,
+    busy: Boolean,
+    error: String?,
+    close: () -> Unit,
+    restore: (Boolean, Boolean) -> Unit,
+) {
+    var settings by rememberSaveable { mutableStateOf(backup.settings.isNotEmpty()) }
+    var replace by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) { if (replace) replace = false else close() } },
+        title = { Text(if (replace) "Replace playlists and liked songs?" else "Review library backup") },
+        text = {
+            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${backup.playlists.size} playlists · ${backup.entries.size} playlist entries · ${backup.likes.size} liked songs")
+                if (!replace && backup.playlists.isNotEmpty()) {
+                    Text(backup.playlists.take(4).joinToString("\n") { it.title } +
+                        if (backup.playlists.size > 4) "\nand ${backup.playlists.size - 4} more" else "",
+                        maxLines = 7, color = Muted)
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (replace) Text("This removes playlists and likes that are missing from the backup. Your audio files and downloads are kept.")
+                else Text("Merge adds missing playlists, songs and likes while keeping existing playlist order.")
+                val local = backup.tracks.count { it.local }
+                if (local > 0) Text("$local local songs need the matching audio files on this device.")
+                if (backup.settings.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(settings, { settings = it }, enabled = !busy)
+                    Text("Apply backup settings")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = { restore(!replace, settings) }) {
+                Text(if (replace) "Replace library" else "Merge with library")
+            }
+        },
+        dismissButton = {
+            Row {
+                if (!replace) TextButton(enabled = !busy, onClick = { replace = true }) { Text("Replace…") }
+                TextButton(enabled = !busy, onClick = { if (replace) replace = false else close() }) { Text("Cancel") }
+            }
+        },
+    )
+}
