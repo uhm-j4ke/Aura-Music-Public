@@ -681,7 +681,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         playQueue(list, list.indexOfFirst { it.id == track.id }.coerceAtLeast(0))
     }
 
-    internal fun playQueue(list: List<Track>, startIndex: Int, alreadySaved: Boolean = false) {
+    internal fun playPlaylist(playlistId: String, rows: List<Pair<String, Track>>, index: Int, positionMs: Long = 0L) {
+        playQueue(rows.map { it.second }, index, alreadySaved = true,
+            playlistId = playlistId, playlistEntries = rows.map { it.first }, positionMs = positionMs)
+    }
+
+    internal fun playQueue(
+        list: List<Track>, startIndex: Int, alreadySaved: Boolean = false,
+        playlistId: String? = null, playlistEntries: List<String>? = null, positionMs: Long = 0L,
+    ) {
         if (startIndex !in list.indices) return
         val selection = ++selectionRevision
         task {
@@ -690,9 +698,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val p = controller ?: error("Player is connecting. Please try again.")
             queueRevision++
             p.setMediaItems(
-                list.map { it.mediaItem() },
+                list.mapIndexed { index, track ->
+                    track.mediaItem(playlistId = playlistId, playlistEntry = playlistEntries?.get(index))
+                },
                 startIndex,
-                0,
+                positionMs,
             )
             p.prepare()
             p.play()
@@ -914,6 +924,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             else {
                 dao.deletePlaylist(p.id)
+                graph.preferences.set(dev.aura.music.playback.playlistMixKey(p.id), "")
                 graph.preferences.movePlaylistsToFolder(setOf(p.id), null)
             }
         }

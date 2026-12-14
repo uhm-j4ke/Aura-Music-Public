@@ -266,18 +266,25 @@ class OfflineStore(private val graph: Graph) {
         if (powerRestricted) return
         transferScope.launch {
             try {
-                val eligible=tracks.filter(::canDownload).distinctBy{it.id}
-                withContext(Dispatchers.IO){eligible.forEach{smartIndex.promote(it.id)}}
-                eligible.forEach {track->
-                    val current=manager.downloadIndex.getDownload(track.id)
-                    if (current?.stopReason in SMART_POLICY_STOP_REASONS) manager.setStopReason(track.id, 0)
+                val eligible = tracks.filter(::canDownload).distinctBy { it.id }
+                // The menu may have been opened before Media3 published its most recent state.
+                // Only claim missing files. Never restart a removal or promote an existing Smart download.
+                val pending = withContext(Dispatchers.IO) {
+                    eligible.filter { track ->
+                        val job = manager.downloadIndex.getDownload(track.id)
+                        when (job?.state) {
+                            null, Download.STATE_FAILED -> files.completed(track.id) == null
+                            Download.STATE_COMPLETED -> files.completed(track.id) == null && !hasCompleteDirectDownload(job)
+                            else -> false
+                        }
+                    }.onEach { smartIndex.promote(it.id) }
                 }
-                smart.schedule();publish()
-                val pending=withContext(Dispatchers.IO){eligible.filter{!completed(it.id)}}
-                if(pending.isEmpty()) {
-                    graph.message(if(eligible.isEmpty())"Download unavailable for this source." else "These songs are already downloaded.")
+                if (pending.isEmpty()) {
+                    graph.message(if (eligible.isEmpty()) "Download unavailable for this source." else "No new downloads needed.")
                     return@launch
                 }
+                smart.schedule()
+                publish()
                 graph.dao.putTracks(pending)
                 for(track in pending) {
                     submitManualDownload(track)
@@ -416,11 +423,14 @@ class OfflineStore(private val graph: Graph) {
         if (powerRestricted) return
         transferScope.launch {
             try {
-            withContext(Dispatchers.IO){smartIndex.userRemoved(id)}
-            val track=graph.dao.track(id)
-            if (track?.artwork?.startsWith("file:") == true && files.artwork(id).isFile)
-                graph.dao.putTracks(listOf(track.copy(artwork=files.originalArtwork(id))))
-            DownloadService.sendRemoveDownload(context, AuraDownloadService::class.java, id, false)
+                withContext(Dispatchers.IO) {
+                    smartIndex.userRemoved(id)
+                    val track = graph.dao.track(id)
+                    if (track != null && track.artwork == Uri.fromFile(files.artwork(id)).toString()) {
+                        graph.dao.putTracks(listOf(track.copy(artwork = files.originalArtwork(id))))
+                    }
+                }
+                DownloadService.sendRemoveDownload(context, AuraDownloadService::class.java, id, false)
             } catch(cancel:CancellationException){throw cancel}
             catch(_:Exception){graph.message("Could not remove this download. Check storage and retry.")}
         }

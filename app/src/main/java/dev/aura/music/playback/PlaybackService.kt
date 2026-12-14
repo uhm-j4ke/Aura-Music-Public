@@ -24,7 +24,11 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import org.json.*
 
-fun Track.mediaItem(entryId: String = UUID.randomUUID().toString()): MediaItem =
+fun Track.mediaItem(
+    entryId: String = UUID.randomUUID().toString(),
+    playlistId: String? = null,
+    playlistEntry: String? = null,
+): MediaItem =
     MediaItem.Builder()
         .setMediaId(entryId)
         .setUri(Uri.parse("aura-track:///").buildUpon().appendPath(id).appendQueryParameter("entry", entryId).build())
@@ -36,7 +40,13 @@ fun Track.mediaItem(entryId: String = UUID.randomUUID().toString()): MediaItem =
                 .setAlbumTitle(album)
                 .setDurationMs(duration.takeIf { it > 0 })
                 .setArtworkUri(artwork?.let(Uri::parse))
-                .setExtras(android.os.Bundle().apply { putString("trackId", id) })
+                .setExtras(android.os.Bundle().apply {
+                    putString("trackId", id)
+                    if (playlistId != null && playlistEntry != null) {
+                        putString(MIX_PLAYLIST, playlistId)
+                        putString(MIX_ENTRY, playlistEntry)
+                    }
+                })
                 .build()
         )
         .build()
@@ -378,7 +388,7 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             graph.preferences.values.collect {
                 val ultra = ultraLowPowerEnabled(it)
-                crossfade.configure(if (ultra || lowEnergyOptionEnabled(it, LOW_ENERGY_CROSSFADE)) 0 else crossfadeSeconds(it))
+                crossfade.configure(it)
                 val history = !ultra && it[LISTENING_HISTORY] != "false"
                 if (history != historyEnabled) {
                     listenRecorder.reset()
@@ -422,7 +432,8 @@ class PlaybackService : MediaSessionService() {
                         graph.dao.track(q.getString("track"))?.let {
                             val id = q.getString("entry")
                             val track = if (savedDuration > 0 && id == savedEntry) it.copy(duration = savedDuration) else it
-                            items += track.mediaItem(id)
+                            items += track.mediaItem(id, q.optString(MIX_PLAYLIST).ifEmpty { null },
+                                q.optString(MIX_ENTRY).ifEmpty { null })
                         }
                     }
                     // Room reads above suspend. A new selection can arrive while they run.
@@ -694,7 +705,9 @@ class PlaybackService : MediaSessionService() {
                 val item = player.getMediaItemAt(i)
                 entries.put(JSONObject()
                     .put("entry", item.mediaId)
-                    .put("track", item.mediaMetadata.extras?.getString("trackId")))
+                    .put("track", item.mediaMetadata.extras?.getString("trackId"))
+                    .put(MIX_PLAYLIST, item.mediaMetadata.extras?.getString(MIX_PLAYLIST))
+                    .put(MIX_ENTRY, item.mediaMetadata.extras?.getString(MIX_ENTRY)))
             }
             checkpointQueue = entries
             checkpointQueueRevision = timelineRevision

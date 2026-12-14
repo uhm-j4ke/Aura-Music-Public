@@ -390,9 +390,8 @@ internal fun NowPlaying(
                                 menu = false
                             }
                         }
-                        PlayerDetailAction(Icons.Rounded.Download, "Download") {
-                            vm.download(t)
-                            menu = false
+                        TrackDownloadMenu(vm, t, dismiss = { menu = false }) { icon, label, select ->
+                            PlayerDetailAction(icon, label, select)
                         }
                         PlayerDetailAction(Icons.Rounded.Share, "Share artwork") {
                             sharingArtwork = t

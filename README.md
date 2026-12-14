@@ -16,9 +16,11 @@ Choose **Classic**, **Pulse**, **Spotify** or **Ember** separately for browsing 
 ## Features
 
 - **Playback** — Queue songs, play next, shuffle, repeat, crossfade or set a sleep timer. Control playback over Bluetooth or from the lock screen.
+- **Playlist Mix** — Turn on Mix in a saved playlist. Use automatic transitions or choose the overlap and fade for each pair of songs. Tracks from the same album keep their natural transitions.
+- **Downloads** — Open a song’s menu and choose Remove download to free space while keeping likes and playlists.
 - **Music videos and lyrics** — Switch to the official music video when available. Follow synced lyrics and adjust timing for each song.
 - **Library** — Import playlists, back up playlists and likes, and search local or downloaded music offline.
-- **Discovery** — Find music in Your Mix, follow artists and see your listening trends in weekly recaps.
+- **Discovery** — Open Artist mixes on Home for favourites and related tracks. Save a mix as a playlist, follow artists and see your listening trends in weekly recaps.
 - **Power controls** — Fine-tune streaming, effects, downloads and discovery in Low energy usage. Ultra low power switches to a downloads-only library.
 
 ## Install or update Aura

@@ -44,19 +44,44 @@ internal class TrackCrossfade(
         var expectedSeek = false
     }
 
-    private var fadeMs = 0L
+    private var settings: Map<String, String> = emptyMap()
+    private var mixSource: String? = null
+    private var playlistMix = PlaylistMix()
+    private var globalMs = 0L
+    private var suspended = true
     private var loop: Job? = null
     private var overlap: Overlap? = null
     private var skippedPair: Pair<String, String>? = null
 
     init { player.addListener(this) }
 
-    fun configure(seconds: Int) {
-        val duration = seconds * 1000L
-        if (duration == fadeMs) return
-        fadeMs = duration
+    fun configure(preferences: Map<String, String>) {
+        settings = preferences
+        refreshMix()
+    }
+
+    private fun refreshMix() {
+        val disabled = mixingSuspended(settings)
+        val global = crossfadeSeconds(settings) * 1000L
+        val id = player.currentMediaItem?.mediaMetadata?.extras?.getString(MIX_PLAYLIST)
+        val raw = id?.let { settings[playlistMixKey(it)] }
+        if (raw == mixSource && global == globalMs && suspended == disabled) return
+        suspended = disabled
+        globalMs = global
+        mixSource = raw
+        playlistMix = PlaylistMix.read(raw)
         stopOverlap()
+        loop?.cancel()
+        loop = null
         updateLoop()
+    }
+
+    private fun transition(from: MediaItem, to: MediaItem?): MixTransition? {
+        if (!playlistMix.enabled || to == null) return null
+        val a = from.mediaMetadata.extras ?: return null
+        val b = to.mediaMetadata.extras ?: return null
+        if (a.getString(MIX_PLAYLIST) != b.getString(MIX_PLAYLIST)) return null
+        return playlistMix.transition(a.getString(MIX_ENTRY) ?: return null, b.getString(MIX_ENTRY) ?: return null)
     }
 
     override fun onEvents(player: Player, events: Player.Events) {
@@ -81,6 +106,7 @@ internal class TrackCrossfade(
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         skippedPair = null
+        refreshMix()
         val active = overlap ?: return
         if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || active.to != mediaItem?.mediaId || !active.output.isPlaying) {
             stopOverlap()
@@ -104,7 +130,7 @@ internal class TrackCrossfade(
         player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let(player::getMediaItemAt)
 
     private fun updateLoop() {
-        val needed = fadeMs > 0 && player.playWhenReady && (player.isPlaying || (overlap?.handoffAt ?: 0L) > 0)
+        val needed = !suspended && (globalMs > 0 || playlistMix.enabled) && player.playWhenReady && (player.isPlaying || (overlap?.handoffAt ?: 0L) > 0)
         if (!needed) {
             loop?.cancel()
             loop = null
@@ -124,7 +150,9 @@ internal class TrackCrossfade(
         val to = nextItem()
         val duration = player.duration
         val remaining = duration - player.currentPosition
-        if (to == null || !canCrossfade(from, to) || player.repeatMode == Player.REPEAT_MODE_ONE ||
+        val mix = transition(from, to)
+        val fadeMs = mix?.durationMs(duration, to?.mediaMetadata?.durationMs ?: 0L) ?: globalMs
+        if (fadeMs == 0L || to == null || !canCrossfade(from, to) || player.repeatMode == Player.REPEAT_MODE_ONE ||
             player.playbackParameters.speed != 1f || duration < fadeMs * 2 ||
             (to.mediaMetadata.durationMs?.let { it in 1..(fadeMs * 2) } == true)) {
             stopOverlap()
@@ -152,8 +180,9 @@ internal class TrackCrossfade(
             }
             if (deck.output.isPlaying) {
                 val progress = (deck.output.currentPosition.toFloat() / (deck.output.currentPosition + remaining).coerceAtLeast(1L))
-                deck.output.volume = deck.originalGain * crossfadeGain(progress)
-                player.volume = deck.originalGain * crossfadeGain(1f - progress)
+                val fraction = mix?.shape?.progress(progress) ?: progress
+                deck.output.volume = deck.originalGain * crossfadeGain(fraction)
+                player.volume = deck.originalGain * crossfadeGain(1f - fraction)
             }
         }
         return 35

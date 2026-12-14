@@ -92,8 +92,7 @@ internal fun CollectionActions(
         BrowseButton("Shuffle", onShuffle, weight, style = BrowseButtonStyle.Tonal, enabled = enabled,
             icon = Icons.Rounded.Shuffle.takeIf { showIcons }, compact = compact)
         onPreview?.let {
-            val short = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f) "Mix" else "Preview"
-            BrowseButton(if (compact) short else "Preview mix", it,
+            BrowseButton(if (compact) "Preview" else "Preview mix", it,
                 weight.semantics { contentDescription = "Preview mix" }, style = BrowseButtonStyle.Outlined,
                 enabled = enabled, compact = true)
         }

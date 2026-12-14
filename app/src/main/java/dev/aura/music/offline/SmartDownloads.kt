@@ -227,7 +227,7 @@ internal class SmartDownloads(private val graph:Graph,private val offline:Offlin
                 }
                 val track=graph.dao.track(record.id) ?: continue
                 if(track.source!=null)continue
-                if (automaticDownloadsAllowed && index.claim(record.id)) offline.queueAutomatic(track)
+                if (automaticDownloadsAllowed && index.claim(record.id, record)) offline.queueAutomatic(track)
             }
         }
         val current=items(jobs())

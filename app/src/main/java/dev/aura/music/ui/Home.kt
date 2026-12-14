@@ -153,6 +153,7 @@ internal fun HomeScreen(
                 },
                 onPlayMix = { order -> order.firstOrNull()?.let { vm.play(it, order) } },
                 discoveryOnDemand = discoveryLimited == true,
+                artistMixes = { ArtistMixes(vm, tracks, saved, entries, counts) },
                 songRow = { track, play -> TrackRow(track, vm, onMenu, onPlay = play) },
             )
         }
@@ -184,6 +185,7 @@ internal fun HomeContent(
     onPlayMix: (List<Track>) -> Unit = {},
     discoveryOnDemand: Boolean = false,
     onRefreshMix: () -> Unit = onRetry,
+    artistMixes: (@Composable () -> Unit)? = null,
     songRow: @Composable (Track, () -> Unit) -> Unit = { track, play ->
         SongRow(track, onPlay = play, onMenu = { onMenu(track) })
     },
@@ -291,6 +293,7 @@ internal fun HomeContent(
                             HomeMixFeature(queue, recent.isNotEmpty() || queue.isNotEmpty(), recommended, mixLoading,
                                 { onPlayMix(queue) }, onRefreshMix)
                         }
+                        if (all && artistMixes != null) item(key = "artist-mixes") { artistMixes() }
                     }
                     HomeSection.Recent -> {
                         if (all && spotify) {

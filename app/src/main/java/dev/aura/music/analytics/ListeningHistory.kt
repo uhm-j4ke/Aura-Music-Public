@@ -106,7 +106,10 @@ internal data class ListeningSummary(
         get() = when {
             songs.isEmpty() -> "Quiet week" to "Play some music to meet your next listening animal."
             eveningPlays * 2 > history.size -> "Night owl" to "Most of your plays started between 9 pm and 5 am."
-            repeatPlays * 2 >= history.size -> "Bowerbird" to "You kept coming back to recordings you loved."
+            repeatPlays * 2 >= history.size -> "Bowerbird" to
+                ("Bowerbirds collect colourful objects. You collect favourites. " +
+                    if (repeatPlays == 1) "One of your two plays was a repeat."
+                    else "$repeatPlays of your ${history.size} plays were repeats.")
             songs.size >= 8 && songs.size * 4 >= history.size * 3 -> "Wandering fox" to "Your week stretched across lots of different songs."
             else -> "Songbird" to "You found a rhythm with a mix of favourites and variety."
         }

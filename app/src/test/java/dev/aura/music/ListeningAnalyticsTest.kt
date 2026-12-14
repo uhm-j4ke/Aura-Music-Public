@@ -80,6 +80,21 @@ class ListeningAnalyticsTest {
         assertEquals(LocalDate.of(2026, 6, 22), lastCompletedWeek(monday, zone).monday)
     }
 
+    @Test fun bowerbirdCountsEveryPlayAfterTheFirstAndExplainsItsName() {
+        val noon = 12 * 3_600_000L
+        val plays = listOf(song, song, song.copy(id = "two"), song).mapIndexed { i, track ->
+            Listen(i.toString(), track, noon + i * 60_000, 55_000)
+        }
+        val utc = ZoneId.of("UTC")
+        val (name, explanation) = summarizeListening(plays, utc).animal
+        assertEquals("Bowerbird", name)
+        assertTrue(explanation.contains("collect colourful objects"))
+        assertTrue(explanation.contains("2 of your 4 plays were repeats"))
+        assertTrue(summarizeListening(plays.take(2), utc).animal.second.contains("was a repeat"))
+        assertEquals("Songbird", summarizeListening(plays.take(3), utc).animal.first)
+        assertEquals("Night owl", summarizeListening(plays.map { it.copy(startedAt = 0L) }, utc).animal.first)
+    }
+
     @Test fun rankingsKeepRepeatsAndAgeUsesOnlyVerifiedYears() {
         val second = song.copy(id = "two", artist = "Nova Lane")
         val rows = listOf(Listen("a", song, 0L, 60_000), Listen("b", second, 500L, 30_000),

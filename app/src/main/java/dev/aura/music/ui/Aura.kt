@@ -506,9 +506,8 @@ fun Aura(vm: MainViewModel) {
                         addTrack = t
                         trackOptions = null
                     }
-                    if (dev.aura.music.offline.canDownload(t)) MenuAction(Icons.Rounded.Download, "Download") {
-                        vm.download(t)
-                        trackOptions = null
+                    TrackDownloadMenu(vm, t, dismiss = { trackOptions = null }) { icon, label, select ->
+                        MenuAction(icon, label, select)
                     }
                     MenuAction(Icons.Rounded.Tune, "Your Mix feedback") {
                         mixFeedbackTrack = t

@@ -3,6 +3,7 @@ package dev.aura.music.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.aura.music.MainViewModel
+import dev.aura.music.playback.playlistMixKey
 import dev.aura.music.data.*
 import dev.aura.music.offline.completedDownloadTrackIds
 import java.util.UUID
@@ -34,6 +36,8 @@ internal fun SmartPlaylistsScreen(
     var deleting by rememberSaveable(requestedId) { mutableStateOf(false) }
     val results = if (rule == null) emptyList() else smartPlaylistResults(vm, rule, prefs)
     val tracks = results.orEmpty()
+    val rows = remember(tracks) { tracks.map { it.id to it } }
+    val mixId = "smart:${rule?.id}"
     CollectionViewport(state) {
         item(key = "smart-header") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -45,8 +49,9 @@ internal fun SmartPlaylistsScreen(
                 rule != null -> {
                     EntityHero(rule.title, "${rule.source.label} · ${rule.rule.label}", tracks.firstOrNull()?.artwork)
                     if (results != null) Text(if (tracks.size == 1) "1 matching song" else "${tracks.size} matching songs")
-                    CollectionActions(tracks.isNotEmpty(), onPlay = { vm.playQueue(tracks, 0) },
-                        onShuffle = { vm.playQueue(tracks.shuffled(), 0) }) {}
+                    CollectionActions(tracks.isNotEmpty(), onPlay = { vm.playPlaylist(mixId, rows, 0) },
+                        onShuffle = { vm.playPlaylist(mixId, rows.shuffled(), 0) }) {}
+                    if (rows.size > 1) PlaylistTransitions(vm, mixId, rows)
                 }
                 requestedId == null -> Heading("Smart playlists")
             }
@@ -86,6 +91,7 @@ internal fun SmartPlaylistsScreen(
             TextButton(onClick = {
                 vm.task {
                     vm.graph.preferences.updateSmartPlaylists { list -> list.filterNot { it.id == rule.id } }
+                    vm.graph.preferences.set(playlistMixKey(mixId), "")
                     deleting = false
                     onBack()
                 }

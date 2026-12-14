@@ -1,0 +1,64 @@
+package dev.aura.music.playback
+
+import dev.aura.music.LOW_ENERGY_CROSSFADE
+import dev.aura.music.lowEnergyOptionEnabled
+import dev.aura.music.ultraLowPowerEnabled
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+internal const val MIX_PLAYLIST = "mixPlaylist"
+internal const val MIX_ENTRY = "mixEntry"
+internal fun playlistMixKey(id: String) = "playlistTransitions:$id"
+
+@Serializable
+internal enum class FadeShape(val label: String) {
+    Smooth("Smooth"), Early("Bring in early"), Late("Bring in late");
+
+    fun progress(fraction: Float): Float {
+        val t = fraction.coerceIn(0f, 1f)
+        return when (this) {
+            Smooth -> t
+            Early -> t * (2f - t)
+            Late -> t * t
+        }
+    }
+}
+
+@Serializable
+internal data class MixTransition(val seconds: Int = -1, val shape: FadeShape = FadeShape.Smooth) {
+    fun durationMs(outgoing: Long, incoming: Long): Long {
+        if (seconds == 0) return 0L
+        val shortest = when {
+            outgoing <= 0 -> incoming.takeIf { it > 0 }
+            incoming <= 0 -> outgoing
+            else -> minOf(outgoing, incoming)
+        }
+        // Leave room for both the incoming and outgoing transitions on short tracks.
+        val desired = if (seconds in 1..12) seconds * 1000L
+            else ((shortest ?: 120_000L) / 24).coerceIn(2_000L, 8_000L)
+        return minOf(desired, (shortest ?: Long.MAX_VALUE) / 3).takeIf { it >= 1000 } ?: 0L
+    }
+}
+
+@Serializable
+internal data class PlaylistMix(
+    val enabled: Boolean = false,
+    val default: MixTransition = MixTransition(),
+    val overrides: Map<String, MixTransition> = emptyMap(),
+) {
+    // Entry IDs distinguish repeated recordings. An edit only applies to the same ordered pair.
+    private fun pair(from: String, to: String) = "${from.length}:$from$to"
+    fun transition(from: String, to: String) = overrides[pair(from, to)] ?: default
+    fun edit(from: String, to: String, value: MixTransition?) = copy(
+        overrides = if (value == null) overrides - pair(from, to) else overrides + (pair(from, to) to value)
+    )
+    fun encode() = Json.encodeToString(this)
+    companion object {
+        fun read(raw: String?): PlaylistMix = raw?.let {
+            runCatching { Json.decodeFromString<PlaylistMix>(it) }.getOrNull()
+        } ?: PlaylistMix()
+    }
+}
+
+internal fun mixingSuspended(settings: Map<String, String>) =
+    ultraLowPowerEnabled(settings) || lowEnergyOptionEnabled(settings, LOW_ENERGY_CROSSFADE)

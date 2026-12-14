@@ -36,8 +36,6 @@ import androidx.lifecycle.compose.*
 import dev.aura.music.*
 import dev.aura.music.data.*
 import dev.aura.music.importing.*
-import dev.aura.music.offline.canDownload
-import dev.aura.music.offline.completedDownloadTrackIds
 import dev.aura.music.provider.*
 import kotlin.math.*
 import kotlinx.coroutines.*
@@ -270,6 +268,9 @@ internal fun LibraryScreen(
                 ids.mapNotNull(byTrack::get)
             }
         }
+        val missing = remember(songs, downloads, showingPlaylists) {
+            if (showingPlaylists) missingDownloads(songs, downloads) else emptyList()
+        }
         val pinnable = if (showingPlaylists) ids.filter { it != OFFLINE_BACKUP_ID && it != LIKED_PLAYLIST_ID } else emptyList()
         val shouldPin = pinnable.any { it !in pinned }
         LibrarySelection(
@@ -282,8 +283,8 @@ internal fun LibraryScreen(
             },
             onClose = { selectedIds = null },
             onPlay = songs.firstOrNull()?.let { first -> { selectedIds = null; vm.play(first, songs) } },
-            onDownload = if (showingPlaylists && songs.any(::canDownload)) {
-                { selectedIds = null; vm.downloadAll(songs) }
+            onDownload = if (missing.isNotEmpty()) {
+                { selectedIds = null; vm.downloadAll(missing) }
             } else null,
             pinLabel = if (shouldPin) "Pin selected playlists" else "Unpin selected playlists",
             onPin = if (pinnable.isNotEmpty()) {
@@ -506,7 +507,9 @@ private fun CollectionContents(
             CollectionActions(songs.isNotEmpty(), onPlay = { vm.playQueue(songs, 0) },
                 onShuffle = { vm.playQueue(songs.shuffled(), 0) },
                 onPreview = if (item.kind == "Playlists" && songs.isNotEmpty()) ({ showMix = true }) else null) {
-                if (songs.any(::canDownload)) Action(Icons.Rounded.Download, "Download all") { vm.downloadAll(songs) }
+                val downloads by vm.downloads.collectAsStateWithLifecycle()
+                val missing = remember(songs, downloads) { missingDownloads(songs, downloads) }
+                if (missing.isNotEmpty()) Action(Icons.Rounded.Download, "Download all") { vm.downloadAll(missing) }
             }
         }
         if (page.loading) item { Loading() }
@@ -574,8 +577,9 @@ internal fun PlaylistScreen(
                 AuraPopup(playlistMenu, onDismissRequest = { playlistMenu = false }) {
                     if (songs.isNotEmpty()) AuraMenuItem(text = { Text("Queue playlist") },
                         onClick = { playlistMenu = false; songs.forEach { vm.enqueue(it) } })
-                    if (songs.any(::canDownload)) AuraMenuItem(text = { Text("Download playlist") },
-                        onClick = { playlistMenu = false; vm.downloadAll(songs) })
+                    val missing = remember(songs, offline) { missingDownloads(songs, offline) }
+                    if (missing.isNotEmpty()) AuraMenuItem(text = { Text("Download playlist") },
+                        onClick = { playlistMenu = false; vm.downloadAll(missing) })
                     tools { playlistMenu = false }
                     AuraMenuItem(text = { Text("Rename playlist") },
                         onClick = { playlistMenu = false; onRename() })
@@ -615,9 +619,10 @@ internal fun PlaylistScreen(
                         Text("Open original ↗")
                     }
                 }
-                CollectionActions(songs.isNotEmpty(), onPlay = { vm.playQueue(songs, 0) },
-                    onShuffle = { vm.playQueue(songs.shuffled(), 0) },
+                CollectionActions(songs.isNotEmpty(), onPlay = { vm.playPlaylist(p.id, playable, 0) },
+                    onShuffle = { vm.playPlaylist(p.id, playable.shuffled(), 0) },
                     onPreview = if (songs.isNotEmpty()) ({ showMix = true }) else null)
+                if (playable.size > 1) PlaylistTransitions(vm, p.id, playable)
                 val downloadSummary = remember(songs, offline) {
                     val statuses = offline.associate { it.id to it.status }
                     val done = songs.count { statuses[it.id] == "Downloaded" }
@@ -666,7 +671,7 @@ internal fun PlaylistScreen(
                     else Modifier
                 Column(placement) {
                     if (track != null) TrackRow(track, vm, { onMenu(it, entry) }, onPlay = {
-                        vm.playQueue(songs, playbackIndices.getValue(entry.id))
+                        vm.playPlaylist(p.id, playable, playbackIndices.getValue(entry.id))
                     }, entranceKey = entry.id)
                     else {
                         var menuOpen by remember { mutableStateOf(false) }

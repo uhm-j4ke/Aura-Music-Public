@@ -54,9 +54,12 @@ internal class SmartDownloadIndex(private val root:File) {
         listens=(it.listens+1).coerceAtMost(1000000),lastPlayed=now,dormant=false,retryAt=0)})
     @Synchronized fun touch(id:String,now:Long) {if(automatic(id))put(get(id).copy(lastPlayed=now))}
     @Synchronized fun promote(id:String)=put(get(id).copy(ownership=DownloadOwnership.Manual,reserved=0))
-    @Synchronized fun claim(id:String):Boolean {
-        if(get(id).ownership==DownloadOwnership.Manual)return false
-        put(get(id).copy(ownership=DownloadOwnership.Automatic,dormant=false));return true
+    @Synchronized fun claim(id: String, expected: SmartDownloadRecord? = null): Boolean {
+        val current = get(id)
+        // The user may have removed or kept the download while the scheduler loaded its track.
+        if (current.ownership == DownloadOwnership.Manual || (expected != null && current != expected)) return false
+        put(current.copy(ownership = DownloadOwnership.Automatic, dormant = false))
+        return true
     }
     @Synchronized fun wanted(id:String,bytes:Long) {if(automatic(id))put(get(id).copy(wanted=bytes.coerceAtLeast(0)))}
     @Synchronized fun restart(id:String) {if(automatic(id))put(get(id).copy(retryAt=0,dormant=false))}

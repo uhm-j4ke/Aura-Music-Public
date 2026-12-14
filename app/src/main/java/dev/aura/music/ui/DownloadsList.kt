@@ -50,12 +50,17 @@ internal fun DownloadsList(
             val fraction = pulseProgressFraction(state.percent / 100f)
             val title = track?.title ?: "Saved recording"
             var menuOpen by remember { mutableStateOf(false) }
+            var confirming by remember(complete) { mutableStateOf(false) }
+            if (confirming) RemoveDownloadDialog(title, onDismiss = { confirming = false }) {
+                confirming = false
+                onRemove(state.id)
+            }
             SongRowContent(
                 title, track?.artist.orEmpty(), track?.artwork,
                 entranceKey = state.id,
                 downloaded = complete,
-                onClick = { if (complete && track != null) onPlay(track) else menuOpen = true },
-                onLongPress = { menuOpen = true },
+                onClick = { if (complete && track != null) onPlay(track) else if (state.status != "Removing") menuOpen = true },
+                onLongPress = { if (state.status != "Removing") menuOpen = true },
                 detail = if (complete) null else {
                     {
                         Text(
@@ -73,7 +78,7 @@ internal fun DownloadsList(
                     }
                 },
             ) {
-                Box {
+                if (state.status != "Removing") Box {
                     Action(Icons.Rounded.MoreHoriz, "More options for $title") { menuOpen = true }
                     AuraPopup(menuOpen, onDismissRequest = { menuOpen = false }) {
                         val primary = when (state.status) {
@@ -90,7 +95,13 @@ internal fun DownloadsList(
                             text = { Text("Keep permanently") },
                             onClick = { menuOpen = false; onKeep(state.id) },
                         )
-                        AuraMenuItem(text = { Text("Remove") }, onClick = { menuOpen = false; onRemove(state.id) })
+                        AuraMenuItem(
+                            text = { Text(if (complete) "Remove download" else "Cancel download") },
+                            onClick = {
+                                menuOpen = false
+                                if (complete) confirming = true else onRemove(state.id)
+                            },
+                        )
                     }
                 }
             }
