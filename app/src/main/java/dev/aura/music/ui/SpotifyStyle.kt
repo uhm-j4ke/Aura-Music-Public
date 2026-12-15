@@ -178,10 +178,15 @@ internal fun SpotifyIconAction(
 
 @Composable
 internal fun SpotifyEntityHero(title: String, subtitle: String, artwork: String?) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
-        val artSize = minOf(maxWidth * .68f, 248.dp)
+    val colour = rememberPlayerLook(artwork).accents.firstOrNull() ?: spotifyAccent()
+    val glow = if (LocalBrowseColour.current == null && !LocalSolidBlackBackground.current) colour.copy(alpha = .36f) else Color.Transparent
+    BoxWithConstraints(Modifier.fillMaxWidth().drawWithCache {
+        val light = Brush.radialGradient(listOf(glow, Color.Transparent), Offset(size.width / 2, size.height * .37f), size.width * .55f)
+        onDrawBehind { drawRect(light) }
+    }.padding(top = 8.dp, bottom = 4.dp)) {
+        val artSize = minOf(maxWidth * .58f, 228.dp)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Artwork(artwork, artSize, Modifier.align(Alignment.CenterHorizontally), radius = 18.dp)
+            Artwork(artwork, artSize, Modifier.align(Alignment.CenterHorizontally), radius = 8.dp)
             Text(title, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(subtitle, fontSize = 13.sp, color = LocalContentColor.current.copy(alpha = .77f))

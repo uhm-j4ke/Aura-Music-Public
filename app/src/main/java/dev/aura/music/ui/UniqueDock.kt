@@ -62,7 +62,7 @@ import dev.aura.music.data.Track
     onOpen:()->Unit,onToggle:()->Unit,onPrevious:()->Unit,onNext:()->Unit,artworkModifier:Modifier,whitePause:Boolean) {
     val c=LocalContentColor.current;val palette=uniqueColors()
     val pulse = LocalPulseInterface.current
-    val accent = if (pulse) PulseViolet else palette.plum
+    val accent = if (LocalDockColours.current.background != null) c else if (pulse) PulseViolet else palette.plum
     val open by rememberUpdatedState(onOpen);val threshold=with(LocalDensity.current){24.dp.toPx()}
     Row(Modifier.fillMaxWidth().pointerInput(track.id,threshold) {
         var drag=0f
@@ -81,7 +81,9 @@ import dev.aura.music.data.Track
             }
         }
         IconButton(onPrevious,Modifier.size(48.dp)){Icon(Icons.Rounded.SkipPrevious,"Previous track",Modifier.size(24.dp))}
-        if (whitePause) {
+        val button = LocalDockColours.current.button
+        if (button != null) DockPlayButton(button, requested, onToggle)
+        else if (whitePause) {
             SpotifyIconAction(
                 if (requested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 if (requested) "Pause" else "Play",
@@ -112,15 +114,16 @@ internal fun UniqueNavigation(
     motion: Boolean = LocalInterfaceMotion.current,
 ) {
     val ink = LocalContentColor.current
+    val custom = LocalDockColours.current.button
     DockNavigationBar(
         selected, motion, onNavigate,
         modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        indicatorColor = uniqueColors().blue, indicatorRadius = 24.dp,
+        indicatorColor = custom ?: uniqueColors().blue, indicatorRadius = 24.dp,
         indicatorInset = 14.dp, indicatorHeight = 40.dp,
-        tabColors = PulseDockColors.takeIf { LocalPulseInterface.current },
+        tabColors = PulseDockColors.takeIf { LocalPulseInterface.current && custom == null },
     ) { name, highlighted, motionModifier ->
         val size = Modifier.size(29.dp).then(motionModifier)
-        val tint = if (highlighted) Color.Black else ink
+        val tint = if (highlighted) custom?.readableInk() ?: Color.Black else ink
         when (name) {
             "Home" -> Icon(if (highlighted) Icons.Rounded.Home else Icons.Outlined.Home, null, size, tint)
             "Search" -> Icon(Icons.Rounded.Search, null, size, tint)

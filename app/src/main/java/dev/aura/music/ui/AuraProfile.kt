@@ -63,7 +63,6 @@ internal fun AuraAvatar(photo: String?, modifier: Modifier = Modifier) {
 @Composable
 internal fun AuraProfileSettings(vm: MainViewModel, profile: AuraProfile) {
     val context = LocalContext.current.applicationContext
-    var draft by rememberSaveable(profile.username) { mutableStateOf(profile.username) }
     var photoBusy by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image ->
         if (image != null && !photoBusy) {
@@ -80,24 +79,34 @@ internal fun AuraProfileSettings(vm: MainViewModel, profile: AuraProfile) {
             }
         }
     }
+    ProfileSettings(profile, choose = { picker.launch("image/*") }, remove = {
+        vm.task {
+            vm.graph.preferences.set(AURA_PROFILE_PHOTO, "")
+            withContext(Dispatchers.IO) { profilePhotoFile(context, profile.photo)?.delete() }
+        }
+    }, save = { vm.set(AURA_USERNAME, it) }, photoBusy = photoBusy)
+}
+
+@Composable
+internal fun ProfileSettings(
+    profile: AuraProfile, choose: () -> Unit, remove: () -> Unit, save: (String) -> Unit, photoBusy: Boolean = false,
+) {
+    var draft by rememberSaveable(profile.username) { mutableStateOf(profile.username) }
     SettingsPanel {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             AuraAvatar(profile.photo, Modifier.size(56.dp))
             if (photoBusy) AuraProgressBar(Modifier.weight(1f))
-            else BrowseButton(if (profile.photo == null) "Add photo" else "Change photo", { picker.launch("image/*") }, Modifier.weight(1f),
+            else BrowseButton(if (profile.photo == null) "Add photo" else "Change photo", choose, Modifier.weight(1f),
                 style = BrowseButtonStyle.Outlined)
-            if (profile.photo != null && !photoBusy) IconButton(onClick = {
-                vm.task {
-                    vm.graph.preferences.set(AURA_PROFILE_PHOTO, "")
-                    withContext(Dispatchers.IO) { profilePhotoFile(context, profile.photo)?.delete() }
-                }
-            }) { Icon(Icons.Rounded.Close, "Remove profile photo") }
+            if (profile.photo != null && !photoBusy) IconButton(onClick = remove) {
+                Icon(Icons.Rounded.Close, "Remove profile photo")
+            }
         }
         OutlinedTextField(draft, { draft = it.replace('\n', ' ').replace('\r', ' ').profileNameLength() },
             singleLine = true, label = { Text("Username") }, modifier = Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            BrowseButton("Save username", { vm.set(AURA_USERNAME, auraUsername(draft)) },
+            BrowseButton("Save username", { save(auraUsername(draft)) },
                 enabled = auraUsername(draft) != profile.username, style = BrowseButtonStyle.Text)
         }
     }

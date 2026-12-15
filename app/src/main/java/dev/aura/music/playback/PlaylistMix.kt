@@ -25,16 +25,45 @@ internal enum class FadeShape(val label: String) {
 }
 
 @Serializable
-internal data class MixTransition(val seconds: Int = -1, val shape: FadeShape = FadeShape.Smooth) {
+internal enum class BassMode(val label: String) { Flat("Flat"), Early("Early bass"), Late("Late bass") }
+
+@Serializable
+internal enum class MixFilter(val label: String) { Off("Off"), LowPass("Low pass"), HighPass("High pass") }
+
+@Serializable
+internal data class MixTransition(
+    val seconds: Int = -1,
+    val shape: FadeShape = FadeShape.Smooth,
+    val bass: BassMode = BassMode.Flat,
+    val filter: MixFilter = MixFilter.Off,
+    val midpoint: Int = 50,
+    val bars: Int = 0,
+    val bpm: Int = 120,
+) {
+    fun blend(progress: Float): Float {
+        val x = progress.coerceIn(0f, 1f)
+        val middle = midpoint.coerceIn(10, 90) / 100f
+        return shape.progress(if (x < middle) .5f * x / middle else .5f + .5f * (x - middle) / (1f - middle))
+    }
+
+    fun bassCut(progress: Float) = when (bass) {
+        BassMode.Flat -> 0f
+        BassMode.Early -> 1f - (progress * 2f).coerceIn(0f, 1f)
+        BassMode.Late -> 1f - (progress * 2f - 1f).coerceIn(0f, 1f)
+    }
+
+    val useBars get() = bars in 1..8 && bpm in 60..200
+    val hasEffects get() = bass != BassMode.Flat || filter != MixFilter.Off
+
     fun durationMs(outgoing: Long, incoming: Long): Long {
-        if (seconds == 0) return 0L
+        if (!useBars && seconds == 0) return 0L
         val shortest = when {
             outgoing <= 0 -> incoming.takeIf { it > 0 }
             incoming <= 0 -> outgoing
             else -> minOf(outgoing, incoming)
         }
         // Leave room for both the incoming and outgoing transitions on short tracks.
-        val desired = if (seconds in 1..12) seconds * 1000L
+        val desired = if (useBars) bars * 240000L / bpm else if (seconds in 1..12) seconds * 1000L
             else ((shortest ?: 120_000L) / 24).coerceIn(2_000L, 8_000L)
         return minOf(desired, (shortest ?: Long.MAX_VALUE) / 3).takeIf { it >= 1000 } ?: 0L
     }
@@ -48,6 +77,7 @@ internal data class PlaylistMix(
 ) {
     // Entry IDs distinguish repeated recordings. An edit only applies to the same ordered pair.
     private fun pair(from: String, to: String) = "${from.length}:$from$to"
+    fun custom(from: String, to: String) = pair(from, to) in overrides
     fun transition(from: String, to: String) = overrides[pair(from, to)] ?: default
     fun edit(from: String, to: String, value: MixTransition?) = copy(
         overrides = if (value == null) overrides - pair(from, to) else overrides + (pair(from, to) to value)

@@ -27,12 +27,12 @@ internal fun OfflineBackupScreen(vm:MainViewModel,onBack:()->Unit,onMenu:(Track)
     val tracks by vm.tracks.collectAsStateWithLifecycle()
     val songs=remember(downloads,tracks){offlineBackupTracks(downloads,tracks)}
     val automatic by vm.graph.offline.smart.status.collectAsStateWithLifecycle()
-    PlaylistSearchViewport(state, topPadding = 24.dp, toolbar = { reveal ->
+    PlaylistSearchViewport(state, topPadding = pageInset(), toolbar = { reveal ->
         PlaylistToolbar(onBack, reveal)
     }) { scroll, query ->
         val shown = rememberPlaylistMatches(songs, query, Track::playlistSearchText)
         LazyColumn(Modifier.fillMaxSize(), state = scroll,
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp + LocalDockClearance.current),
+            contentPadding = PaddingValues(start = pageInset(), end = pageInset(), bottom = 24.dp + LocalDockClearance.current),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (query.isBlank()) item {
                 EntityHero("Offline Backup","${songs.size} offline songs",songs.firstOrNull()?.artwork)

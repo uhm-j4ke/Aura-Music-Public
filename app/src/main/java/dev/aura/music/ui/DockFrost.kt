@@ -4,6 +4,7 @@ import android.os.Build
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -170,5 +171,6 @@ private class Android12DockRefreshNode(private var view: View) : Modifier.Node()
 
 @Composable
 internal fun Modifier.uniqueDockGlass(ink: Color, radius: Dp = 28.dp): Modifier =
-    if (LocalDockFrost.current == null) uniqueGlass(ink, radius)
+    LocalDockColours.current.background?.let { clip(RoundedCornerShape(radius)).background(it) }
+        ?: if (LocalDockFrost.current == null) uniqueGlass(ink, radius)
     else shadow(10.dp, RoundedCornerShape(radius), spotColor = Color.Black.copy(alpha = .13f)).dockFrost(ink, radius)

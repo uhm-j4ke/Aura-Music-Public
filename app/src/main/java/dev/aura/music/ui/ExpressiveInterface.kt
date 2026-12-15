@@ -114,7 +114,8 @@ internal fun SearchHeader(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fullActionFits = maxWidth >= 300.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
         BrowseHeader("Search") {
-            if (!fullActionFits) BrowseAction(Icons.Rounded.FileUpload, "Import playlist", onImport, primary = true)
+            if (LocalSimpleInterface.current) Unit
+            else if (!fullActionFits) BrowseAction(Icons.Rounded.FileUpload, "Import playlist", onImport, primary = true)
             else if (pulse) PulseAction("Import playlist", Icons.Rounded.Download, PulseCoral, onImport)
             else TextButton(onClick = onImport, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) {
                 Icon(Icons.Rounded.FileUpload, null)
@@ -130,7 +131,9 @@ internal fun SearchHeader(
         pulse -> catalogueFilters + ON_DEVICE_SEARCH
         else -> listOf("Blend", ON_DEVICE_SEARCH) + catalogueFilters.drop(1)
     }
-    BrowseFilters(filters, filter, onFilter)
+    if (LocalSimpleInterface.current) {
+        Box(Modifier.padding(vertical = 8.dp)) { ActionSelector("Search in", filter, filters, onFilter) }
+    } else BrowseFilters(filters, filter, onFilter)
 }
 
 @Composable

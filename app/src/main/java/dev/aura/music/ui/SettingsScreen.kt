@@ -121,27 +121,7 @@ internal fun SettingsScreen(
                 SettingsPage.Appearance, SettingsPage.Interface, SettingsPage.Player, SettingsPage.Theme,
                 SettingsPage.Background, SettingsPage.Dock, SettingsPage.AppIcon ->
                     AppearanceSettings(shown, p, vm.current, set, open)
-                SettingsPage.Playback -> SettingsPanel {
-                    SettingToggle("Data Saver", dataSaverEnabled(p),
-                        summary = "Use less data for new audio streams. Open videos only when you choose Video.") {
-                        vm.set(DATA_SAVER, it.toString())
-                    }
-                    HorizontalDivider()
-                    SettingToggle("Infinite playback", p["infinitePlayback"] == "true") {
-                        vm.set("infinitePlayback", it.toString())
-                    }
-                    Text("Continue with related tracks when the queue ends.", color = Muted)
-                    HorizontalDivider()
-                    AudioQualityChoice(AudioQualitySetting.Wifi, p, vm::set)
-                    AudioQualityChoice(AudioQualitySetting.Mobile, p, vm::set)
-                    HorizontalDivider()
-                    Text("Crossfade", style = MaterialTheme.typography.titleMedium)
-                    ChoiceStrip("Crossfade", crossfadeChoices.map(Int::toString), crossfadeSeconds(p).toString(),
-                        onSelect = { vm.set(CROSSFADE_SECONDS, it) }) {
-                        if (it == "0") "Off" else "$it s"
-                    }
-                    Text("Tracks from the same album keep their natural transitions.", color = Muted)
-                }
+                SettingsPage.Playback -> PlaybackSettings(p, vm::set)
                 SettingsPage.Accounts -> {
                     AuraProfileSettings(vm, LocalAuraProfile.current)
                     SettingsPanel(spacing = 0.dp) {
@@ -225,84 +205,25 @@ internal fun SettingsScreen(
                         Text("Retry failed downloads")
                     }
                 }
-                SettingsPage.Lyrics -> SettingsPanel {
-                    Text("Text size")
-                    ChoiceStrip("Text size", listOf("24", "30", "34"), p["lyricSize"] ?: "30", onSelect = { vm.set("lyricSize", it) })
-                    Text("Timing offset (milliseconds)")
-                    ChoiceStrip("Timing offset", listOf("-1000", "-500", "0", "500", "1000"), p["lyricOffset"] ?: "0", onSelect = {
-                        vm.set("lyricOffset", it)
-                    })
-                    Text(
-                        "Synced lyrics from LRCLIB, with YouTube Music as a fallback. Highlighting uses only supplied timestamps; plain lyrics remain unsynchronised.",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(.8f),
-                    )
-                }
-                SettingsPage.Sources -> SettingsPanel {
-                    TextButton(onClick = onLocal) { Text("Open local music") }
-                    TextButton(onClick = onSource) { Text("Add Audius or HTTPS audio") }
-                    SettingsLink(SettingsPage.Backup, null, open)
-                }
+                SettingsPage.Lyrics -> LyricsSettings(p, vm::set)
+                SettingsPage.Sources -> SourcesSettings(onLocal, onSource, open)
                 SettingsPage.Backup -> LibraryBackupSettings(vm)
-                SettingsPage.YouTube -> SettingsPanel {
-                    val youtubeAccount by vm.graph.youtube.account.collectAsStateWithLifecycle()
-                    val authNotice by vm.graph.youtube.notice.collectAsStateWithLifecycle()
+                SettingsPage.YouTube -> {
+                    val account by vm.graph.youtube.account.collectAsStateWithLifecycle()
+                    val notice by vm.graph.youtube.notice.collectAsStateWithLifecycle()
                     val context = LocalContext.current
-                    Text(
-                        if (youtubeAccount.connected) youtubeAccount.name.ifBlank { "Connected" }
-                        else "Not connected"
-                    )
-                    if (youtubeAccount.email.isNotBlank()) Text(youtubeAccount.email, fontSize = 12.sp)
-                    Text(
-                        "Use Google sign-in to connect your YouTube Music session.",
-                        fontSize = 13.sp,
-                    )
-                    TextButton(
-                        onClick = {
-                            context.startActivity(
-                                Intent(context, dev.aura.music.auth.YouTubeLoginActivity::class.java)
-                            )
+                    YouTubeSettings(account.connected, account.name, account.email, notice, connect = {
+                        context.startActivity(Intent(context, dev.aura.music.auth.YouTubeLoginActivity::class.java))
+                    }, disconnect = {
+                        vm.task {
+                            vm.graph.youtube.disconnect()
+                            vm.controller?.stop()
+                            vm.refreshHome()
+                            vm.notify("YouTube account disconnected. Local playlists are kept.")
                         }
-                    ) {
-                        Text(
-                            if (youtubeAccount.connected) "Reconnect YouTube Music"
-                            else "Connect YouTube Music"
-                        )
-                    }
-                    if (youtubeAccount.connected)
-                        TextButton(
-                            onClick = {
-                                vm.task {
-                                    vm.graph.youtube.disconnect()
-                                    vm.controller?.stop()
-                                    vm.refreshHome()
-                                    vm.notify("YouTube account disconnected. Local playlists are kept.")
-                                }
-                            }
-                        ) {
-                            Text("Disconnect YouTube Music")
-                        }
-                    authNotice?.let {
-                        Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                    }
+                    })
                 }
-                SettingsPage.About -> SettingsPanel {
-                    Text(
-                        "Version ${dev.aura.music.BuildConfig.VERSION_NAME} • Android native",
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        "An independent, Liner-inspired music player. ArchiveTune Core: GPL-3.0. Media3 / Compose / Room: Apache-2.0. Coil: Apache-2.0. Full licence texts and source revisions are included in the project.",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(.8f),
-                        modifier = Modifier.padding(vertical = 12.dp),
-                    )
-                    Text(
-                        "Diagnostics: ${vm.queue.size} queue entries • ${vm.tracks.collectAsStateWithLifecycle().value.size} cached tracks. Provider errors appear beside the affected feature.",
-                        fontSize = 12.sp,
-                    )
-                    Spacer(Modifier.height(40.dp))
-                }
+                SettingsPage.About -> AboutSettings(vm.queue.size, vm.tracks.collectAsStateWithLifecycle().value.size)
         }
     }
     if (confirmRemoval) MaterialTheme(
@@ -343,8 +264,8 @@ internal val LocalNeutralSettingsControls = staticCompositionLocalOf { false }
 private fun neutralSettingsControls(scheme: ColorScheme, light: Boolean): ColorScheme = scheme.copy(
     primary = if (light) Color(0xFF444444) else Color(0xFFF0F0F0),
     onPrimary = if (light) Color.White else Color(0xFF202020),
-    secondaryContainer = if (light) Color(0xFFDFDFDF) else Color(0xFFD8D8D8),
-    onSecondaryContainer = Color(0xFF202020),
+    secondaryContainer = if (light) Color(0xFF444444) else Color(0xFFD8D8D8),
+    onSecondaryContainer = if (light) Color.White else Color(0xFF202020),
     surfaceVariant = if (light) Color(0xFFE5E5E5) else Color(0xFF383838),
     surfaceContainer = if (light) Color(0xFFECECEC) else Color(0xFF272727),
     surfaceContainerHighest = if (light) Color(0xFFE0E0E0) else Color(0xFF424242),
@@ -372,7 +293,7 @@ internal fun SettingsWindow(
     val look = remember(cover, light, solidBlack, appStyle) {
         if (appStyle != null) appInterfaceLook(appStyle, cover, light, solidBlack)
         else if (solidBlack) solidBlackLook else spotifyLook(cover, light)
-    }
+    }.withBackground(LocalBrowseColour.current)
     val pulse = appStyle == InterfaceStyle.Pulse
     val ember = appStyle == InterfaceStyle.Ember
     val scheme = when (appStyle) {
@@ -417,13 +338,13 @@ internal fun SettingsWindow(
                             val scroll = rememberScrollState()
                             Column(
                                 Modifier.fillMaxSize().verticalScroll(scroll)
-                                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                                    .padding(start = pageInset(), end = pageInset(), bottom = 24.dp),
                                 verticalArrangement = Arrangement.spacedBy(if (appStyle == InterfaceStyle.Classic) 17.dp else 14.dp),
                             ) {
                                 Column {
                                     if (pulse || ember) BrowseAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
                                     else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                                    if (pulse) SingleLineLabel(shown.title, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 10.dp),
+                                    if (pulse) Text(shown.title, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 10.dp),
                                         style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
                                     else Text(shown.title, Modifier.padding(start = 4.dp, bottom = 10.dp),
                                         style = if (ember) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
@@ -496,7 +417,7 @@ internal fun SettingsLink(page: SettingsPage, summary: String?, open: (SettingsP
     val action = { open(page) }
     val click = if (pulse) Modifier.styledClickable(action) else Modifier.clickable(onClick = action)
     Row(
-        Modifier.fillMaxWidth().pulseSectionButton(page.ordinal.coerceAtMost(LIST_ENTRANCE_SLOTS - 1))
+        Modifier.fillMaxWidth().scrollEntrance(page.name).pulseSectionButton(page.ordinal.coerceAtMost(LIST_ENTRANCE_SLOTS - 1))
             .clip(RoundedCornerShape(12.dp)).then(click)
             .heightIn(min = 51.dp).padding(vertical = 9.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -514,8 +435,8 @@ internal fun SettingsLink(page: SettingsPage, summary: String?, open: (SettingsP
             else -> ink
         })
         Column(Modifier.weight(1f)) {
-            SingleLineLabel(page.title, style = MaterialTheme.typography.titleMedium)
-            if (!summary.isNullOrBlank()) SingleLineLabel(summary, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = .73f))
+            Text(page.title, style = MaterialTheme.typography.titleMedium)
+            if (!summary.isNullOrBlank()) Text(summary, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = .73f))
         }
         Icon(Icons.Rounded.ChevronRight, null, Modifier.size(19.dp), tint = ink.copy(alpha = .78f))
     }
@@ -538,7 +459,7 @@ internal fun SettingToggle(title: String, checked: Boolean, summary: String? = n
     val accent = if (appearance == InterfaceStyle.Classic) homeActionInk() else scheme.primary
     val onAccent = if (appearance == InterfaceStyle.Classic) Color.White else scheme.onPrimary
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).pulseSectionButton().clip(RoundedCornerShape(13.dp))
+        Modifier.fillMaxWidth().scrollEntrance(title).heightIn(min = 52.dp).pulseSectionButton().clip(RoundedCornerShape(13.dp))
             .toggleable(checked, role = Role.Switch, onValueChange = onChange)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -599,4 +520,80 @@ private fun AudioQualityChoice(setting: AudioQualitySetting, preferences: Map<St
     val selected = setting.value(preferences)
     ChoiceStrip(setting.label, audioQualityChoices.keys.toList(), audioQualityChoices.entries.first { it.value == selected }.key,
         onSelect = { name -> change(setting.key, audioQualityChoices.getValue(name).name) })
+}
+
+@Composable
+internal fun PlaybackSettings(p: Map<String, String>, set: (String, String) -> Unit) = SettingsPanel {
+    SettingToggle("Data Saver", dataSaverEnabled(p),
+        summary = "Use less data for new audio streams. Open videos only when you choose Video.") {
+        set(DATA_SAVER, it.toString())
+    }
+    HorizontalDivider()
+    SettingToggle("Infinite playback", p["infinitePlayback"] == "true") {
+        set("infinitePlayback", it.toString())
+    }
+    Text("Continue with related tracks when the queue ends.", color = Muted)
+    HorizontalDivider()
+    AudioQualityChoice(AudioQualitySetting.Wifi, p, set)
+    AudioQualityChoice(AudioQualitySetting.Mobile, p, set)
+    HorizontalDivider()
+    Text("Crossfade", style = MaterialTheme.typography.titleMedium)
+    ChoiceStrip("Crossfade", crossfadeChoices.map(Int::toString), crossfadeSeconds(p).toString(),
+        onSelect = { set(CROSSFADE_SECONDS, it) }) {
+        if (it == "0") "Off" else "$it s"
+    }
+    Text("Album tracks stay gapless unless you edit the transition in a playlist.", color = Muted)
+}
+
+@Composable
+internal fun LyricsSettings(p: Map<String, String>, set: (String, String) -> Unit) = SettingsPanel {
+    Text("Text size")
+    ChoiceStrip("Text size", listOf("24", "30", "34"), p["lyricSize"] ?: "30", onSelect = { set("lyricSize", it) })
+    Text("Timing offset (milliseconds)")
+    ChoiceStrip("Timing offset", listOf("-1000", "-500", "0", "500", "1000"), p["lyricOffset"] ?: "0", onSelect = {
+        set("lyricOffset", it)
+    })
+    Text(
+        "Synced lyrics from LRCLIB, with YouTube Music as a fallback. Highlighting uses only supplied timestamps; plain lyrics remain unsynchronised.",
+        fontSize = 13.sp,
+        color = MaterialTheme.colorScheme.onSurface.copy(.8f),
+    )
+}
+
+@Composable
+internal fun SourcesSettings(onLocal: () -> Unit, onSource: () -> Unit, open: (SettingsPage) -> Unit) = SettingsPanel {
+    TextButton(onClick = onLocal) { Text("Open local music") }
+    TextButton(onClick = onSource) { Text("Add Audius or HTTPS audio") }
+    SettingsLink(SettingsPage.Backup, null, open)
+}
+
+@Composable
+internal fun AboutSettings(queueSize: Int, trackCount: Int) = SettingsPanel {
+    Text(
+        "Version ${dev.aura.music.BuildConfig.VERSION_NAME} • Android native",
+        fontWeight = FontWeight.Medium,
+    )
+    Text(
+        "An independent, Liner-inspired music player. ArchiveTune Core: GPL-3.0. Media3 / Compose / Room: Apache-2.0. Coil: Apache-2.0. Full licence texts and source revisions are included in the project.",
+        fontSize = 13.sp,
+        color = MaterialTheme.colorScheme.onSurface.copy(.8f),
+        modifier = Modifier.padding(vertical = 12.dp),
+    )
+    Text(
+        "Diagnostics: ${queueSize} queue entries • ${trackCount} cached tracks. Provider errors appear beside the affected feature.",
+        fontSize = 12.sp,
+    )
+    Spacer(Modifier.height(40.dp))
+}
+
+@Composable
+internal fun YouTubeSettings(
+    connected: Boolean, name: String, email: String, notice: String?, connect: () -> Unit, disconnect: () -> Unit,
+) = SettingsPanel {
+    Text(if (connected) name.ifBlank { "Connected" } else "Not connected")
+    if (email.isNotBlank()) Text(email, fontSize = 12.sp)
+    Text("Use Google sign-in to connect your YouTube Music session.", fontSize = 13.sp)
+    TextButton(onClick = connect) { Text(if (connected) "Reconnect YouTube Music" else "Connect YouTube Music") }
+    if (connected) TextButton(onClick = disconnect) { Text("Disconnect YouTube Music") }
+    notice?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
 }

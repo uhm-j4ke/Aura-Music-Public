@@ -314,7 +314,7 @@ internal fun NowPlaying(
                                 Modifier.fillMaxSize()
                                     .background(if (fullScreenCover) coverReadabilityScrim(c) else Color.Transparent)
                                     .safeDrawingPadding()
-                                    .padding(horizontal = 24.dp)
+                                    .padding(horizontal = pageInset())
                             ) {
                                 Row(
                                     Modifier.fillMaxWidth().height(56.dp),
@@ -393,11 +393,23 @@ internal fun NowPlaying(
                         TrackDownloadMenu(vm, t, dismiss = { menu = false }) { icon, label, select ->
                             PlayerDetailAction(icon, label, select)
                         }
-                        PlayerDetailAction(Icons.Rounded.Share, "Share artwork") {
+                        if (LocalSimpleInterface.current) {
+                            PlayerDetailAction(Icons.Rounded.Shuffle, if (vm.shuffle) "Turn shuffle off" else "Shuffle") {
+                                vm.toggleShuffle()
+                                menu = false
+                            }
+                            PlayerDetailAction(Icons.Rounded.Repeat, when (vm.repeat) {
+                                1 -> "Repeat one"; 2 -> "Repeat all"; else -> "Repeat off"
+                            }) {
+                                vm.toggleRepeat()
+                                menu = false
+                            }
+                        }
+                        if (!LocalSimpleInterface.current) PlayerDetailAction(Icons.Rounded.Share, "Share artwork") {
                             sharingArtwork = t
                             menu = false
                         }
-                        PlayerDetailAction(Icons.Rounded.Tune, "Your Mix feedback") {
+                        if (!LocalSimpleInterface.current) PlayerDetailAction(Icons.Rounded.Tune, "Your Mix feedback") {
                             feedback = true
                             menu = false
                         }
@@ -413,7 +425,7 @@ internal fun NowPlaying(
                             menu = false
                             onAppearance()
                         }
-                        PlayerDetailAction(Icons.Rounded.Subtitles, "Open lyric file") {
+                        if (!LocalSimpleInterface.current) PlayerDetailAction(Icons.Rounded.Subtitles, "Open lyric file") {
                             lyricPicker.launch(arrayOf("text/*", "application/octet-stream"))
                             menu = false
                         }

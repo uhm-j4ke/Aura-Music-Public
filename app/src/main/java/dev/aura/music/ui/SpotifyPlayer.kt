@@ -35,7 +35,7 @@ internal fun SpotifyPlayer(
     showHeader: Boolean = true,
     video: (@Composable () -> Unit)? = null,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp).spotifyBounds("viewport", onBounds)) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = pageInset()).spotifyBounds("viewport", onBounds)) {
         val availableHeight = maxHeight
         val wide = maxWidth > availableHeight && video == null
         val landscapeArt = minOf(maxWidth * .35f, (maxHeight - 66.dp).coerceAtLeast(0.dp))
@@ -126,14 +126,14 @@ private fun SpotifyTransport(state: PlayerViewState, actions: PlayerActions, com
     PlayerTransportRow(modifier, if (compact) 58.dp else 76.dp, 48.dp, primarySize) { side, center ->
         val secondary = Modifier.size(side)
         val tone = Color.Transparent
-        PlayerControlButton(Icons.Rounded.Shuffle, if (state.shuffle) "Turn shuffle off" else "Shuffle queue",
+        if (!LocalSimpleInterface.current) PlayerControlButton(Icons.Rounded.Shuffle, if (state.shuffle) "Turn shuffle off" else "Shuffle queue",
             actions.shuffle, PlayerGesture.Shuffle, secondary, ink = if (state.shuffle) accent else ink, tone = tone, checked = state.shuffle)
         PlayerControlButton(Icons.Rounded.SkipPrevious, "Previous track", actions.previous, PlayerGesture.Previous, secondary, tone = tone)
         PlayerControlButton(if (state.playbackRequested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
             if (state.playbackRequested) "Pause" else "Play", actions.toggle, PlayerGesture.Play,
             Modifier.size(center), tone = accent, ink = Color.Black, corner = center / 2, iconSize = 32.dp, loading = state.buffering)
         PlayerControlButton(Icons.Rounded.SkipNext, "Next track", actions.next, PlayerGesture.Next, secondary, tone = tone)
-        PlayerControlButton(if (state.repeat == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+        if (!LocalSimpleInterface.current) PlayerControlButton(if (state.repeat == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
             when (state.repeat) { 1 -> "Repeat one"; 2 -> "Repeat all"; else -> "Repeat off" },
             actions.repeat, PlayerGesture.Repeat, secondary, ink = if (state.repeat != 0) accent else ink, tone = tone, checked = state.repeat != 0)
     }
@@ -167,7 +167,7 @@ private fun SpotifyPlayerFooter(state: PlayerViewState, actions: PlayerActions, 
         val timer = if (state.sleepUntil > 0) "Timer on" else "Sleep timer"
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SpotifyFooterAction(Icons.Rounded.FormatQuote, "Lyrics", actions.lyrics, Modifier.weight(1f), showLabels, inline)
-            SpotifyFooterAction(Icons.Rounded.Bedtime, timer, actions.timer, Modifier.weight(1f),
+            if (!LocalSimpleInterface.current || state.sleepUntil > 0) SpotifyFooterAction(Icons.Rounded.Bedtime, timer, actions.timer, Modifier.weight(1f),
                 showLabels, inline, caption = if (narrow) "Timer" else timer)
             SpotifyFooterAction(Icons.Rounded.PlaylistPlay, "Up next", actions.queue, Modifier.weight(1f),
                 showLabels, inline, caption = if (narrow) "Queue" else "Up next")

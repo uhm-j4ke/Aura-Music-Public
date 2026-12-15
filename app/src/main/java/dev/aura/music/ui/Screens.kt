@@ -223,7 +223,7 @@ internal fun LibraryScreen(
     val sort = LibrarySort.from(prefs[sortKey])
     val viewKey = libraryViewPreference(interfaceStyle)
     val view = SpotifyPlaylistView.from(prefs[viewKey] ?:
-        if (interfaceStyle == InterfaceStyle.Classic || interfaceStyle == InterfaceStyle.Ember) "List" else null)
+        if (interfaceStyle == InterfaceStyle.Pulse) "Grid" else "List")
     val pinned = remember(prefs[LIBRARY_PINS]) { libraryPins(prefs[LIBRARY_PINS]) }
     val allCards = remember(playlists, entries, tracks, backup, pinned) { libraryCards(playlists, entries, tracks, backup, pinned) }
     val orderedCards = remember(allCards, sort) { sortLibraryCards(allCards, sort) }
@@ -563,6 +563,8 @@ internal fun PlaylistScreen(
     var playlistMenu by remember { mutableStateOf(false) }
     val tracksById = remember(tracks) { firstTracksById(tracks) }
     val playable = remember(entries, tracksById) { orderedPlayableEntries(entries, tracksById) }
+    val controls = rememberMixControls(vm, p.id, playable)
+    val spotify = LocalSpotifyStyle.current && !LocalSimpleInterface.current
     val songs = remember(playable) { playable.map { it.second } }
     var showMix by rememberSaveable { mutableStateOf(false) }
     if (showMix && songs.isNotEmpty()) PlaylistMixPreview(vm, songs) { showMix = false }
@@ -571,14 +573,14 @@ internal fun PlaylistScreen(
     val offline by vm.downloads.collectAsStateWithLifecycle()
     PlaylistSearchViewport(state, toolbar = { reveal ->
         PlaylistToolbar(onBack, reveal) {
-            Action(Icons.Rounded.Add, "Add songs to playlist") { searchSongs = true }
+            if (!spotify) Action(Icons.Rounded.Add, "Add songs to playlist") { searchSongs = true }
             Box {
                 BrowseAction(Icons.Rounded.MoreVert, "Manage playlist", { playlistMenu = true })
                 AuraPopup(playlistMenu, onDismissRequest = { playlistMenu = false }) {
                     if (songs.isNotEmpty()) AuraMenuItem(text = { Text("Queue playlist") },
                         onClick = { playlistMenu = false; songs.forEach { vm.enqueue(it) } })
                     val missing = remember(songs, offline) { missingDownloads(songs, offline) }
-                    if (missing.isNotEmpty()) AuraMenuItem(text = { Text("Download playlist") },
+                    if (!spotify && missing.isNotEmpty()) AuraMenuItem(text = { Text("Download playlist") },
                         onClick = { playlistMenu = false; vm.downloadAll(missing) })
                     tools { playlistMenu = false }
                     AuraMenuItem(text = { Text("Rename playlist") },
@@ -599,7 +601,12 @@ internal fun PlaylistScreen(
             if (query.isBlank()) item(key = "playlist-header") {
                 EntityHero(
                     p.title,
-                    if (songs.size == entries.size) "${songs.size} songs" else "${songs.size} of ${entries.size} playable",
+                    if (songs.size != entries.size) "${songs.size} of ${entries.size} playable"
+                    else if (spotify && songs.isNotEmpty() && songs.all { it.duration > 0 }) {
+                        val minutes = songs.sumOf { it.duration } / 60_000
+                        val total = if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
+                        "${songs.size} songs · $total"
+                    } else "${songs.size} songs",
                     p.artwork ?: songs.firstOrNull()?.artwork,
                 )
                 if (p.description.isNotBlank())
@@ -619,10 +626,19 @@ internal fun PlaylistScreen(
                         Text("Open original ↗")
                     }
                 }
-                CollectionActions(songs.isNotEmpty(), onPlay = { vm.playPlaylist(p.id, playable, 0) },
-                    onShuffle = { vm.playPlaylist(p.id, playable.shuffled(), 0) },
-                    onPreview = if (songs.isNotEmpty()) ({ showMix = true }) else null)
-                if (playable.size > 1) PlaylistTransitions(vm, p.id, playable)
+                val play = { vm.playPlaylist(p.id, playable, 0) }
+                val shuffle = { vm.playPlaylist(p.id, playable.shuffled(), 0) }
+                if (spotify) {
+                    val missing = remember(songs, offline) { missingDownloads(songs, offline) }
+                    SpotifyPlaylistActions(songs.isNotEmpty(), controls.mix, controls.paused,
+                        play, shuffle, { searchSongs = true }, { showMix = true }, controls.toggle, controls.defaults,
+                        download = if (missing.isEmpty()) null else ({ vm.downloadAll(missing) }),
+                        canMix = playable.size > 1)
+                } else {
+                    CollectionActions(songs.isNotEmpty(), play, shuffle,
+                        onPreview = if (songs.isNotEmpty() && !LocalSimpleInterface.current) ({ showMix = true }) else null)
+                    if (playable.size > 1) controls.Header()
+                }
                 val downloadSummary = remember(songs, offline) {
                     val statuses = offline.associate { it.id to it.status }
                     val done = songs.count { statuses[it.id] == "Downloaded" }
@@ -670,10 +686,13 @@ internal fun PlaylistScreen(
                 val placement = if (LocalInterfaceMotion.current) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                     else Modifier
                 Column(placement) {
-                    if (track != null) TrackRow(track, vm, { onMenu(it, entry) }, onPlay = {
-                        vm.playPlaylist(p.id, playable, playbackIndices.getValue(entry.id))
-                    }, entranceKey = entry.id)
-                    else {
+                    if (track != null) CompositionLocalProvider(LocalPlaylistPosition provides (index + 1)) {
+                        TrackRow(track, vm, { onMenu(it, entry) }, onPlay = {
+                            vm.playPlaylist(p.id, playable, playbackIndices.getValue(entry.id))
+                        }, entranceKey = entry.id)
+                    }
+                    if (track != null && query.isBlank()) controls.Link(playable, playbackIndices.getValue(entry.id))
+                    if (track == null) {
                         var menuOpen by remember { mutableStateOf(false) }
                         SongRowContent(
                             entry.title, entry.artist, artwork = null, entranceKey = entry.id,
@@ -736,5 +755,5 @@ internal fun CollectionViewport(
     content: LazyListScope.() -> Unit,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize(), state = state,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = topPadding, bottom = 36.dp+LocalDockClearance.current), content = content)
+        contentPadding = PaddingValues(start = pageInset(), end = pageInset(), top = topPadding, bottom = 36.dp+LocalDockClearance.current), content = content)
 }

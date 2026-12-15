@@ -38,6 +38,7 @@ internal fun SmartPlaylistsScreen(
     val tracks = results.orEmpty()
     val rows = remember(tracks) { tracks.map { it.id to it } }
     val mixId = "smart:${rule?.id}"
+    val mix = rememberMixControls(vm, mixId, rows)
     CollectionViewport(state) {
         item(key = "smart-header") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -51,7 +52,7 @@ internal fun SmartPlaylistsScreen(
                     if (results != null) Text(if (tracks.size == 1) "1 matching song" else "${tracks.size} matching songs")
                     CollectionActions(tracks.isNotEmpty(), onPlay = { vm.playPlaylist(mixId, rows, 0) },
                         onShuffle = { vm.playPlaylist(mixId, rows.shuffled(), 0) }) {}
-                    if (rows.size > 1) PlaylistTransitions(vm, mixId, rows)
+                    if (rows.size > 1) mix.Header()
                 }
                 requestedId == null -> Heading("Smart playlists")
             }
@@ -60,7 +61,14 @@ internal fun SmartPlaylistsScreen(
             rule != null -> {
                 if (results == null) item { Loading() }
                 else if (tracks.isEmpty()) item { Empty("No matching songs", "Try a different source or playback rule.") }
-                items(tracks, key = Track::id) { song -> TrackRow(song, vm, onMenu, onPlay = { vm.play(song, tracks) }) }
+                itemsIndexed(tracks, key = { _, song -> song.id }) { index, song ->
+                    Column {
+                        CompositionLocalProvider(LocalPlaylistPosition provides (index + 1)) {
+                            TrackRow(song, vm, onMenu, onPlay = { vm.playPlaylist(mixId, rows, index) })
+                        }
+                        mix.Link(rows, index)
+                    }
+                }
             }
             requestedId != null -> item { Empty("Smart playlist unavailable", "Go back to your saved smart playlists.", "Back", onBack) }
             definitions.isEmpty() -> item {

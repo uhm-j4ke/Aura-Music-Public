@@ -113,6 +113,14 @@ private fun DockGlass(
     val shadow = if (unified) 16.dp else 14.dp
     val travel = if (playerSurface) LocalDockSurfaceTransition.current else Modifier
     val modifier = if (unified) Modifier else Modifier.fillMaxWidth()
+    val fill = LocalDockColours.current.background
+    if (fill != null) {
+        Box(modifier) {
+            Box(Modifier.matchParentSize().then(travel).shadow(shadow, shape).background(fill, shape))
+            content()
+        }
+        return
+    }
     if (LocalDockFrost.current != null) {
         Box(modifier) {
             Box(Modifier.matchParentSize().then(travel).shadow(shadow, shape).dockFrost(look.foreground, 28.dp))
@@ -163,14 +171,18 @@ private fun MiniPlayerRow(track:Track,playing:Boolean,position:Long,duration:Lon
             if (classic || ember) CompositionLocalProvider(
                 LocalPlayerControlsStyle provides LocalPlayerControlsStyle.current.copy(classicSlider = true),
             ) {
-                MiniWaveProgress(position, duration, false, homeActionInk(), progressBounds)
+                MiniWaveProgress(position, duration, false, if (LocalDockColours.current.background != null) c else homeActionInk(), progressBounds)
             } else {
                 MiniWaveProgress(position, duration, playing && motion, c, progressBounds)
             }
         }
         val play = if (requested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
         val playLabel = if (requested) "Pause" else "Play"
-        if (ember) {
+        val customButton = LocalDockColours.current.button
+        if (customButton != null) {
+            DockPlayButton(customButton, requested, onToggle)
+            ClassicMiniControl(Icons.Rounded.SkipNext, "Next track", onNext)
+        } else if (ember) {
             val accent = MaterialTheme.colorScheme.primary
             PlayerControlButton(play, playLabel, onToggle, PlayerGesture.Play,
                 tone = accent, ink = MaterialTheme.colorScheme.onPrimary, corner = 15.dp)
@@ -207,10 +219,11 @@ private fun DockNavigation(selected:String,motion:Boolean,onNavigate:(String)->U
     val expressivePalette = LocalExpressiveInterface.current
     val classic = LocalClassicInterface.current
     val ember = LocalEmberInterface.current
-    val accent = homeActionInk()
+    val custom = LocalDockColours.current.button
+    val accent = if (LocalDockColours.current.background != null) ink else homeActionInk()
     DockNavigationBar(
         selected, motion, onNavigate, frame.padding(horizontal = 12.dp, vertical = 8.dp),
-        indicatorColor = if (expressivePalette) expressiveAccent() else if (classic || ember) accent.copy(.20f) else ink.copy(.10f),
+        indicatorColor = custom ?: if (expressivePalette) expressiveAccent() else if (classic || ember) accent.copy(.20f) else ink.copy(.10f),
         indicatorRadius = if (expressive) 25.dp else 16.dp,
         selectedIconScale = 1.08f,
     ) { name, highlighted, motionModifier ->
@@ -221,6 +234,7 @@ private fun DockNavigation(selected:String,motion:Boolean,onNavigate:(String)->U
         }
         Icon(icon, null, Modifier.size(31.dp).then(motionModifier),
             tint = when {
+                highlighted && custom != null -> custom.readableInk()
                 highlighted && expressivePalette -> Color.Black
                 highlighted && (classic || ember) -> accent
                 else -> ink.copy(alpha = if (highlighted) 1f else .65f)

@@ -63,7 +63,7 @@ internal fun HomeCoverShelf(
 ) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         itemsIndexed(items, key = { _, entry -> "${entry.kind}:${entry.id}" }) { index, entry ->
-            Column(Modifier.width(128.dp).listEntrance(entrance, firstSlot + index)
+            Column(Modifier.width(128.dp).scrollEntrance(entry.id).listEntrance(entrance, firstSlot + index)
                 .clip(RoundedCornerShape(rounded)).styledClickable { onOpen(entry) }) {
                 Artwork(entry.artwork, 128.dp, radius = rounded)
                 HomeCardText(entry.title, entry.subtitle, Modifier.padding(top = 7.dp, bottom = 4.dp), song = entry.kind == "Songs")
@@ -92,7 +92,7 @@ internal fun SpotifyHomeShortcuts(
                     group.forEachIndexed { columnIndex, entry ->
                         Row(
                             Modifier.weight(1f).heightIn(min = 56.dp)
-                                .listEntrance(entrance, rowIndex * columns + columnIndex)
+                                .scrollEntrance(entry.id).listEntrance(entrance, rowIndex * columns + columnIndex)
                                 .clip(RoundedCornerShape(8.dp)).background(ink.copy(.085f))
                                 .styledClickable {
                                     val track = entry.track
@@ -195,12 +195,12 @@ internal fun PulseHomeMix(
                 Row(Modifier.fillMaxWidth().height(mosaicHeight).padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val first = tracks.first()
-                    PulsePictureCard(first, Modifier.weight(1.55f).fillMaxHeight().listEntrance(entrance, 0), PulseArtBloom,
+                    PulsePictureCard(first, Modifier.weight(1.55f).fillMaxHeight().scrollEntrance(first.id).listEntrance(entrance, 0), PulseArtBloom,
                         PulseCoral, { playTrack(first) }, null)
                     if (tracks.size > 1) Column(Modifier.weight(1f).fillMaxHeight(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         tracks.drop(1).forEachIndexed { index, track ->
-                            PulsePictureCard(track, Modifier.weight(1f).fillMaxWidth().listEntrance(entrance, index + 1),
+                            PulsePictureCard(track, Modifier.weight(1f).fillMaxWidth().scrollEntrance(track.id).listEntrance(entrance, index + 1),
                                 if (index == 0) PulseArtArch else PulseArtCapsule,
                                 if (index == 0) PulsePeriwinkle else PulsePeach, { playTrack(track) }, null)
                         }
@@ -217,7 +217,7 @@ internal fun PulseRecentCards(
 ) {
     Row(Modifier.fillMaxWidth().height(83.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         recent.forEachIndexed { index, track ->
-            PulsePictureCard(track, Modifier.weight(1f).fillMaxHeight().listEntrance(entrance, index), RoundedCornerShape(16.dp),
+            PulsePictureCard(track, Modifier.weight(1f).fillMaxHeight().scrollEntrance(track.id).listEntrance(entrance, index), RoundedCornerShape(16.dp),
                 if (index == 0) PulseCoral else PulseCitron, { play(track) }, { menu(track) }, tinted = true)
         }
     }

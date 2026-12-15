@@ -51,6 +51,44 @@ fun Track.mediaItem(
         )
         .build()
 
+/** Share stream resolution and cache rules between playback and the short editor preview. */
+internal class AudioDecks(private val graph: Graph) {
+    private val offline = graph.offline
+    private val sourceResolver =
+            PlaybackSourceResolver(graph.dao::track, offline::completed, graph.provider::resolve, offline::localSource,
+                graph.provider::resolveForPlayback)
+    private val resolving =
+            ResolvingDataSource.Factory(offline.playbackFactory()) { spec ->
+                if (spec.uri.scheme != "aura-track") spec
+                else {
+                    val id =
+                        spec.uri.lastPathSegment
+                            ?: throw java.io.IOException("Missing track identifier.")
+                    val source = runBlocking(Dispatchers.IO) { sourceResolver.resolve(id, spec.uri.getQueryParameter("entry")) }
+                    val length = source.contentLength?.minus(spec.position)?.takeIf { it > 0 }
+                    spec
+                        .withUri(Uri.parse(source.uri))
+                        .buildUpon()
+                        .setKey(playbackCacheKey(id, source))
+                        .setLength(
+                            if (spec.length == C.LENGTH_UNSET.toLong() && length != null) length
+                            else spec.length
+                        )
+                        .setHttpRequestHeaders(spec.httpRequestHeaders + source.requestHeaders)
+                        .build()
+                }
+            }
+    fun audioPlayer(ownsSession: Boolean, mix: MixTransition? = null, duration: Long = 0L) =
+            ExoPlayer.Builder(graph.app, if (mix?.hasEffects == true) MixRenderers(graph.app, mix, duration)
+                else androidx.media3.exoplayer.DefaultRenderersFactory(graph.app))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(resolving).setLoadErrorHandlingPolicy(StreamLoadErrorPolicy()))
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), ownsSession)
+            .setHandleAudioBecomingNoisy(ownsSession)
+            .setWakeMode(if (ownsSession) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
+            .build()
+}
+
 class PlaybackService : MediaSessionService() {
     private lateinit var graph: Graph
     private lateinit var player: ExoPlayer
@@ -91,40 +129,9 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         graph = (application as AuraApp).graph
-        val offline = graph.offline
-        val sourceResolver =
-            PlaybackSourceResolver(graph.dao::track, offline::completed, graph.provider::resolve, offline::localSource,
-                graph.provider::resolveForPlayback)
-        val resolving =
-            ResolvingDataSource.Factory(offline.playbackFactory()) { spec ->
-                if (spec.uri.scheme != "aura-track") spec
-                else {
-                    val id =
-                        spec.uri.lastPathSegment
-                            ?: throw java.io.IOException("Missing track identifier.")
-                    val source = runBlocking(Dispatchers.IO) { sourceResolver.resolve(id, spec.uri.getQueryParameter("entry")) }
-                    val length = source.contentLength?.minus(spec.position)?.takeIf { it > 0 }
-                    spec
-                        .withUri(Uri.parse(source.uri))
-                        .buildUpon()
-                        .setKey(playbackCacheKey(id, source))
-                        .setLength(
-                            if (spec.length == C.LENGTH_UNSET.toLong() && length != null) length
-                            else spec.length
-                        )
-                        .setHttpRequestHeaders(spec.httpRequestHeaders + source.requestHeaders)
-                        .build()
-                }
-            }
-        fun audioPlayer(ownsSession: Boolean) = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(resolving).setLoadErrorHandlingPolicy(StreamLoadErrorPolicy()))
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), ownsSession)
-            .setHandleAudioBecomingNoisy(ownsSession)
-            .setWakeMode(if (ownsSession) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
-            .build()
-        player = audioPlayer(ownsSession = true)
-        crossfade = TrackCrossfade(player, scope) { audioPlayer(ownsSession = false) }
+        val factory = AudioDecks(graph)
+        player = factory.audioPlayer(ownsSession = true)
+        crossfade = TrackCrossfade(player, scope) { mix, duration -> factory.audioPlayer(false, mix, duration) }
         val intent =
             PendingIntent.getActivity(
                 this,

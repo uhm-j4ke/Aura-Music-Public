@@ -104,11 +104,13 @@ fun Aura(vm: MainViewModel) {
         val ember = interfaceStyle == InterfaceStyle.Ember
         val unique = pulse || interfaceStyle == InterfaceStyle.Unique || spotify
         val expressive = interfaceStyle != InterfaceStyle.Classic && !ember
-        val backgroundMode = appBackground(prefs, interfaceStyle)
+        val custom = parseColour(prefs[BROWSE_COLOUR])
+        val dock = DockColours(parseColour(prefs[DOCK_COLOUR]), parseColour(prefs[BUTTON_COLOUR]))
+        val backgroundMode = if (custom != null) AppBackground.Solid else appBackground(prefs, interfaceStyle)
         val hasArtwork = vm.current?.artwork != null
         val interfaceLook = remember(interfaceStyle, hasArtwork, coverLook, light, solidBlack) {
             appInterfaceLook(interfaceStyle, coverLook.takeIf { hasArtwork }, light, solidBlack)
-        }
+        }.withBackground(custom)
         val interfaceScheme = remember(interfaceLook, interfaceStyle) {
             when (interfaceStyle) {
                 InterfaceStyle.Spotify -> spotifyColorScheme(interfaceLook)
@@ -137,7 +139,7 @@ fun Aura(vm: MainViewModel) {
         val classicShroud = ClassicShroud.from(prefs[ClassicShroud.preferenceKey])
         val classicFullCover = settingsPage == null && fullscreen && playerLayout == PlayerLayout.Classic && fullCover
         val lightSystemBars = when {
-            settingsPage != null -> light && !solidBlack
+            settingsPage != null -> interfaceLook.foreground == Color.Black
             fullscreen -> playerPresetLook(coverLook, playerLayout, fullCover, playerUsesLightTheme(prefs), classicShroud).foreground == Color.Black
             else -> interfaceLook.foreground == Color.Black
         }
@@ -238,6 +240,9 @@ fun Aura(vm: MainViewModel) {
         }
         CompositionLocalProvider(
             LocalAuraProfile provides profile,
+            LocalSimpleInterface provides (prefs[SIMPLE_INTERFACE] == "true"),
+            LocalBrowseColour provides custom,
+            LocalDockColours provides dock,
             LocalClassicInterface provides (interfaceStyle == InterfaceStyle.Classic),
             LocalExpressiveInterface provides expressive,
             LocalUniqueInterface provides unique,
@@ -314,7 +319,7 @@ fun Aura(vm: MainViewModel) {
                 CompositionLocalProvider(LocalContentColor provides interfaceLook.foreground, LocalPulseInterface provides pulse) {
                 Box(Modifier.fillMaxSize()) {
                 BrowsingDockLayout(
-                    frostLook = interfaceLook,
+                    frostLook = interfaceLook.takeIf { dock.background == null },
                     liveFrost = motion.artwork && liveDockBlurSupported(),
                     vibrantFrost = prefs[VIBRANT_DOCK_BLUR] == "true",
                     backdrop = {
@@ -327,7 +332,7 @@ fun Aura(vm: MainViewModel) {
                             vm.position,
                             vm.duration,
                             tab,
-                            interfaceLook,
+                            interfaceLook.withBackground(dock.background),
                             motion.artwork &&
                                 !fullscreen &&
                                 vm.playing,

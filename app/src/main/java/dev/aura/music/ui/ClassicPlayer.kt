@@ -155,7 +155,7 @@ internal fun ClassicPlayer(
 ) {
     val ink = LocalContentColor.current
     val shroud = LocalPlayerControlsStyle.current.classicShroud
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 23.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = pageInset())) {
         val wide = maxWidth > maxHeight && video == null
         val landscapeCoverSpace = maxWidth * .39f
         val portraitCoverSpace = (maxHeight * .49f - 65.dp).coerceAtLeast(0.dp)
@@ -226,7 +226,7 @@ private fun ClassicPlayerControls(
     }
     PlayerTransportRow(Modifier, 64.dp, 48.dp, 60.dp) { side, center ->
         val secondary = Modifier.size(side)
-        PlayerControlButton(Icons.Rounded.Shuffle, "Shuffle", actions.shuffle, PlayerGesture.Shuffle, secondary,
+        if (!LocalSimpleInterface.current) PlayerControlButton(Icons.Rounded.Shuffle, "Shuffle", actions.shuffle, PlayerGesture.Shuffle, secondary,
             ink = accent, tone = accent.copy(if (state.shuffle) .13f else 0f), corner = 12.dp, checked = state.shuffle)
         PlayerControlButton(Icons.Rounded.SkipPrevious, "Previous track", actions.previous, PlayerGesture.Previous, secondary, ink = accent)
         PlayerControlButton(if (state.playbackRequested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -234,7 +234,7 @@ private fun ClassicPlayerControls(
             Modifier.size(center).border(1.dp, ink.copy(.16f), RoundedCornerShape(16.dp)),
             tone = shroud.button, ink = accent, corner = 16.dp)
         PlayerControlButton(Icons.Rounded.SkipNext, "Next track", actions.next, PlayerGesture.Next, secondary, ink = accent)
-        PlayerControlButton(if (state.repeat == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+        if (!LocalSimpleInterface.current) PlayerControlButton(if (state.repeat == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
             when (state.repeat) { 1 -> "Repeat one"; 2 -> "Repeat all"; else -> "Repeat off" },
             actions.repeat, PlayerGesture.Repeat, secondary, ink = accent,
             tone = accent.copy(if (state.repeat != 0) .13f else 0f), corner = 12.dp, checked = state.repeat != 0)

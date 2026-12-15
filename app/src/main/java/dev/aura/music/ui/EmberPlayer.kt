@@ -34,7 +34,7 @@ internal fun EmberPlayer(
     state: PlayerViewState, actions: PlayerActions, artworkModifier: Modifier, motion: Boolean, fullCover: Boolean,
     showHeader: Boolean = true, video: (@Composable () -> Unit)? = null,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = pageInset())) {
         val landscape = maxWidth > maxHeight && video == null
         val compact = maxHeight < 620.dp || LocalDensity.current.fontScale > 1.25f
         val coverSize = minOf(maxWidth * .34f, (maxHeight - 58.dp).coerceAtLeast(0.dp))
@@ -85,7 +85,7 @@ private fun EmberControls(state: PlayerViewState, actions: PlayerActions, motion
     }
     PlayerTransportRow(Modifier.fillMaxWidth(), if (compact) 56.dp else 76.dp, 48.dp, if (compact) 54.dp else 64.dp) { side, center ->
         val secondary = Modifier.size(side)
-        PlayerControlButton(Icons.Rounded.Shuffle, "Shuffle", actions.shuffle, PlayerGesture.Shuffle,
+        if (!LocalSimpleInterface.current) PlayerControlButton(Icons.Rounded.Shuffle, "Shuffle", actions.shuffle, PlayerGesture.Shuffle,
             secondary, ink = if (state.shuffle) accent else ink, checked = state.shuffle)
         PlayerControlButton(Icons.Rounded.SkipPrevious, "Previous track", actions.previous, PlayerGesture.Previous, secondary)
         PlayerControlButton(if (state.playbackRequested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -93,7 +93,7 @@ private fun EmberControls(state: PlayerViewState, actions: PlayerActions, motion
             Modifier.size(center), tone = EmberOrange, ink = Color(0xFF181114), corner = 20.dp,
             iconSize = 32.dp, loading = state.buffering)
         PlayerControlButton(Icons.Rounded.SkipNext, "Next track", actions.next, PlayerGesture.Next, secondary)
-        PlayerControlButton(if (state.repeat == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+        if (!LocalSimpleInterface.current) PlayerControlButton(if (state.repeat == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
             when (state.repeat) { 1 -> "Repeat one"; 2 -> "Repeat all"; else -> "Repeat off" },
             actions.repeat, PlayerGesture.Repeat, secondary, ink = if (state.repeat != 0) accent else ink, checked = state.repeat != 0)
     }
@@ -101,7 +101,7 @@ private fun EmberControls(state: PlayerViewState, actions: PlayerActions, motion
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         PlayerControlButton(Icons.Rounded.Lyrics, "Lyrics", actions.lyrics, PlayerGesture.Lyrics,
             Modifier.weight(1f).height(48.dp), iconSize = 19.dp, showCaption = captions, inlineCaption = true)
-        PlayerControlButton(Icons.Rounded.Timer, if (state.sleepUntil > 0) "Timer on" else "Timer", actions.timer,
+        if (!LocalSimpleInterface.current || state.sleepUntil > 0) PlayerControlButton(Icons.Rounded.Timer, if (state.sleepUntil > 0) "Timer on" else "Timer", actions.timer,
             PlayerGesture.Timer, Modifier.weight(1f).height(48.dp), iconSize = 19.dp, showCaption = captions, inlineCaption = true)
         PlayerControlButton(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", actions.queue, PlayerGesture.Queue,
             Modifier.weight(1f).height(48.dp), iconSize = 19.dp, showCaption = captions, inlineCaption = true)

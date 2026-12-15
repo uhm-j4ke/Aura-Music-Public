@@ -31,7 +31,9 @@ internal const val LIBRARY_PIN_SETTING = "libraryPins"
 private const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
 private val backupJson = Json { encodeDefaults = true }
 private val videoId = Regex("[A-Za-z0-9_-]{11}")
+private val portableColours = setOf(dev.aura.music.ui.BROWSE_COLOUR, dev.aura.music.ui.DOCK_COLOUR, dev.aura.music.ui.BUTTON_COLOUR)
 private val portableBooleans = setOf(
+    dev.aura.music.ui.SIMPLE_INTERFACE,
     "coverPhotoBackground", "fullCoverBackground", "spotifyLiveBlur", "dockMinimised", "vibrantDockBlur",
     "solidBlackBackground", "reducedMotion", "predictedSwipe", "infinitePlayback", "offlineOnly", "wifiOnly", "smartDownloads",
     dev.aura.music.ui.STAGGERED_ENTRANCES, dev.aura.music.ui.SCROLL_STAGGERED_ENTRANCES,
@@ -73,6 +75,7 @@ private val portableNumbers = mapOf(
 internal fun portableLibrarySettings(values: Map<String, String>, playlistIds: Set<String> = emptySet()): Map<String, String> =
     values.filter { (key, value) ->
         when {
+            key in portableColours -> value.length == 6 && dev.aura.music.ui.parseColour(value) != null
             key in portableBooleans -> value == "true" || value == "false"
             key in portableChoices -> value in portableChoices.getValue(key)
             key in portableNumbers -> value.toIntOrNull()?.let { it in portableNumbers.getValue(key) } == true

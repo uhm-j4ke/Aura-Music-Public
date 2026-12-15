@@ -60,7 +60,7 @@ internal fun ArtistScreen(vm: MainViewModel, page: BrowsingPage.Artist, state: L
             contentPadding = PaddingValues(bottom = 32.dp + LocalDockClearance.current),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (expanded != null || page.profile == null) item(key = "artist-navigation") {
-                Column(Modifier.padding(horizontal = 24.dp).padding(top = 12.dp)) {
+                Column(Modifier.padding(horizontal = pageInset()).padding(top = 12.dp)) {
                     BrowseAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", back)
                     if (expanded != null) Heading(expanded.title)
                 }
@@ -69,16 +69,16 @@ internal fun ArtistScreen(vm: MainViewModel, page: BrowsingPage.Artist, state: L
                 artistShelf(expanded, "expanded", vm, onMenu, onOpen, entrance, 0)
                 return@LazyColumn
             }
-            if (page.loading) item { Box(Modifier.padding(horizontal = 24.dp)) { AuraProgressBar(Modifier.fillMaxWidth()) } }
+            if (page.loading) item { Box(Modifier.padding(horizontal = pageInset())) { AuraProgressBar(Modifier.fillMaxWidth()) } }
             page.error?.let { error -> item {
-                Box(Modifier.padding(horizontal = 24.dp)) { Empty("Artist information", error, "Retry", { vm.loadBrowsingPage(page) }) }
+                Box(Modifier.padding(horizontal = pageInset())) { Empty("Artist information", error, "Retry", { vm.loadBrowsingPage(page) }) }
             } }
             if (page.choices.isNotEmpty()) {
-                item { Box(Modifier.padding(horizontal = 24.dp)) {
+                item { Box(Modifier.padding(horizontal = pageInset())) {
                     Heading("Artists", "Choose a credited artist or a matching search result.")
                 } }
                 items(page.choices.distinctBy { it.id }, key = { it.id }) { choice ->
-                    Box(Modifier.padding(horizontal = 24.dp)) { EntityRow(choice) { onOpen(choice) } }
+                    Box(Modifier.padding(horizontal = pageInset())) { EntityRow(choice) { onOpen(choice) } }
                 }
             }
             page.profile?.let { profile ->
@@ -95,7 +95,7 @@ internal fun ArtistScreen(vm: MainViewModel, page: BrowsingPage.Artist, state: L
                 var nextSlot = 0
                 profile.shelves.forEachIndexed { index, shelf ->
                     item(key = "heading:$index") {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = pageInset()), verticalAlignment = Alignment.CenterVertically) {
                             Text(shelf.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold)
                             if (shelf.more != null) TextButton(onClick = { vm.expandArtist(page, shelf) },
@@ -105,11 +105,11 @@ internal fun ArtistScreen(vm: MainViewModel, page: BrowsingPage.Artist, state: L
                     artistShelf(Shelf(shelf.title, shelf.items), "artist:$index", vm, onMenu, onOpen, entrance, nextSlot)
                     nextSlot += shelf.items.size
                 }
-                page.sectionError?.let { error -> item { Text(error, Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.error) } }
-                if (page.sectionLoading) item { AuraProgressBar(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) }
-                if (profile.shelves.isEmpty() && !page.loading) item { Text("No songs or albums were supplied by this source.", Modifier.padding(horizontal = 24.dp)) }
+                page.sectionError?.let { error -> item { Text(error, Modifier.padding(horizontal = pageInset()), color = MaterialTheme.colorScheme.error) } }
+                if (page.sectionLoading) item { AuraProgressBar(Modifier.fillMaxWidth().padding(horizontal = pageInset())) }
+                if (profile.shelves.isEmpty() && !page.loading) item { Text("No songs or albums were supplied by this source.", Modifier.padding(horizontal = pageInset())) }
                 item {
-                    Box(Modifier.padding(horizontal = 24.dp)) { ArtistAbout(profile) { vm.notify("Couldn't open the artist source.") } }
+                    Box(Modifier.padding(horizontal = pageInset())) { ArtistAbout(profile) { vm.notify("Couldn't open the artist source.") } }
                 }
             }
         }
@@ -122,7 +122,7 @@ private fun LazyListScope.artistShelf(
 ) {
     val songs = shelf.items.mapNotNull { it.track }
     itemsIndexed(shelf.items, key = { index, item -> "$key:$index:${item.id}" }) { slot, item ->
-        Box(Modifier.padding(horizontal = 24.dp)) {
+        Box(Modifier.padding(horizontal = pageInset())) {
             val track = item.track
             if (track != null) TrackRow(track, vm, onMenu, onPlay = { vm.play(track, songs) },
                 entranceKey = key to slot)

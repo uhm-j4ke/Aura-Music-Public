@@ -190,6 +190,29 @@ internal fun HomeContent(
         SongRow(track, onPlay = play, onMenu = { onMenu(track) })
     },
 ) {
+    if (LocalSimpleInterface.current) {
+        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = browsingPadding(16.dp)) {
+            item(key = "simple-home") {
+                BrowseHeader("Home") {
+                    BrowseAction(Icons.Rounded.PersonOutline, "Account", onAccount)
+                    BrowseAction(Icons.Rounded.Settings, "Settings", onSettings)
+                }
+            }
+            if (recent.isNotEmpty()) {
+                item { HomeSectionHeading("Recently played", onRecent) }
+                items(recent.take(6)) { track -> songRow(track) { onPlay(track) } }
+            }
+            if (playlists.isNotEmpty()) {
+                item { HomeSectionHeading("Playlists", onLibrary) }
+                items(playlists.take(4)) { p -> EntityRow(p.homeItem()) { onPlaylist(p) } }
+            }
+            if (recent.isEmpty() && playlists.isEmpty()) item {
+                Empty("Find your first song", "Search for music or add a playlist in Library.")
+            }
+            onDiscover?.let { open -> item { BrowseButton("Discover music", open, Modifier.fillMaxWidth()) } }
+        }
+        return
+    }
     val selected = if (filter == "For you") "All" else filter
     val pulse = LocalPulseInterface.current
     val classic = LocalClassicInterface.current

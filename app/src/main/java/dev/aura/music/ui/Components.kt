@@ -40,6 +40,7 @@ import kotlinx.coroutines.*
 internal val LocalArtworkPreview =
     staticCompositionLocalOf<(@Composable (String?, Modifier) -> Unit)?> { null }
 
+internal val LocalPlaylistPosition = compositionLocalOf<Int?> { null }
 internal val Ink = Color(0xFF000000)
 internal val Panel = Color(0xFF141414)
 internal val Muted: Color
@@ -202,7 +203,7 @@ internal fun Tile(item: CatalogueItem, onClick: () -> Unit) {
 @Composable
 internal fun EntityRow(item: CatalogueItem, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().styledClickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().styledClickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(item.artwork,60.dp,radius=if(LocalExpressiveInterface.current && item.kind=="Artists")30.dp else 12.dp)
@@ -261,9 +262,16 @@ internal fun SongRow(
     val content: @Composable (Modifier) -> Unit = { rowModifier ->
         SongRowContent(track.title, track.artist, track.artwork, rowModifier, downloaded, checked,
             onClick = onPlay, onLongPress = onLongPress, queuedNext = queuedNext, entranceKey = entranceKey,
-            trailing = { Action(Icons.Rounded.MoreHoriz, "More options for ${track.title}", onClick = onMenu) })
+            trailing = {
+                if (LocalPlaylistPosition.current != null && LocalSpotifyStyle.current && !LocalSimpleInterface.current &&
+                    track.duration > 0 && LocalDensity.current.fontScale <= 1.2f && LocalConfiguration.current.screenWidthDp >= 370) {
+                    Text(clock(track.duration), color = Muted, style = MaterialTheme.typography.labelSmall)
+                }
+                Action(if (LocalSpotifyStyle.current && LocalPlaylistPosition.current != null) Icons.Rounded.MoreVert
+                    else Icons.Rounded.MoreHoriz, "More options for ${track.title}", onClick = onMenu)
+            })
     }
-    if (searchTreatment && LocalSpotifyStyle.current) {
+    if (searchTreatment && LocalSpotifyStyle.current && !LocalSimpleInterface.current) {
         UniqueSongGlass(track.artwork, modifier) { content(Modifier) }
     } else {
         content(modifier)
@@ -288,16 +296,36 @@ internal fun SongRowContent(
     val expressive = LocalExpressiveInterface.current
     val spotify = LocalSpotifyStyle.current
     val editorial = LocalFlatHomeRows.current
-    val coverSize = if (spotify) 42.dp else if (editorial) 48.dp else 52.dp
+    val number = LocalPlaylistPosition.current
+    val classicList = number != null && LocalClassicInterface.current && !LocalSimpleInterface.current
+    val emberList = number != null && LocalEmberInterface.current
+    val pulseList = number != null && LocalPulseInterface.current && !LocalSimpleInterface.current
+    val coverSize = when {
+        spotify -> 44.dp
+        classicList -> 40.dp
+        pulseList -> 54.dp
+        editorial -> 48.dp
+        else -> 52.dp
+    }
     val selection = if (checked == null) Modifier else Modifier.semantics { selected = checked }
     SongEntranceItem(entranceKey, modifier) {
         SongTile(artwork, Modifier, checked == true) {
             Row(Modifier.fillMaxWidth().then(selection).combinedClickable(onClick = onClick, onLongClick = onLongPress)
                 .heightIn(min = 48.dp)
-                .padding(horizontal = if (editorial) 0.dp else 12.dp, vertical = if (spotify) 3.dp else if (editorial) 4.dp else 8.dp),
+                .padding(horizontal = if (editorial || spotify || LocalSimpleInterface.current) 0.dp else 6.dp, vertical = if (LocalSimpleInterface.current) 10.dp else if (spotify) 3.dp else if (editorial) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Artwork(artwork, coverSize, radius = if (spotify) 7.dp else if (expressive) 12.dp else 8.dp)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                if (classicList && LocalDensity.current.fontScale <= 1.25f) {
+                    SingleLineLabel(number.toString(), Modifier.padding(end = 8.dp).widthIn(min = 20.dp),
+                        style = MaterialTheme.typography.labelMedium, color = Muted)
+                }
+                val artShape = when {
+                    emberList -> CircleShape
+                    pulseList -> RoundedCornerShape(18.dp, 8.dp, 18.dp, 8.dp)
+                    spotify -> RoundedCornerShape(5.dp)
+                    else -> RoundedCornerShape(if (expressive) 12.dp else 8.dp)
+                }
+                Artwork(artwork, coverSize, shape = artShape)
+                Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp)) {
                     SongTitle(title, fontSize = 15.sp, fontWeight = when {
                         LocalPulseInterface.current || editorial -> FontWeight.Bold
                         expressive -> FontWeight.SemiBold
@@ -334,7 +362,7 @@ internal fun QueuedNextIcon() {
 
 @Composable
 internal fun EntityHero(title: String, subtitle: String, art: String?) {
-    if (LocalClassicInterface.current) {
+    if (LocalClassicInterface.current || LocalSimpleInterface.current) {
         MinimalEntityHeader(title, subtitle, art)
         return
     }

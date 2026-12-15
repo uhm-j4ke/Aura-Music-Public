@@ -42,7 +42,7 @@ import kotlin.math.sin
     MaterialTheme(typography=uniqueTypography()) {
     CompositionLocalProvider(LocalContentColor provides ink, LocalPlayerControlsStyle provides shapeStyle,
         LocalInterfaceMotion provides (if (pulse) motion else LocalInterfaceMotion.current)) {
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=24.dp)
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = pageInset())
             .onGloballyPositioned{onBounds("viewport",it.boundsInRoot())}) {
             val wide=maxWidth>maxHeight && video==null
             val short=maxHeight<680.dp || LocalDensity.current.fontScale>1.25f
@@ -147,7 +147,7 @@ private fun PulseTransport(state: PlayerViewState, actions: PlayerActions, compa
         if (compact) 68.dp else 84.dp, if (compact) 48.dp else 53.dp, 112.dp,
         playing = state.playbackRequested, collapsedCenter = buttonHeight + 4.dp) { side, center ->
             val secondary = Modifier.size(side)
-            PlayerControlButton(Icons.Rounded.Shuffle, if (state.shuffle) "Turn shuffle off" else "Shuffle queue", actions.shuffle,
+            if (!LocalSimpleInterface.current) PlayerControlButton(Icons.Rounded.Shuffle, if (state.shuffle) "Turn shuffle off" else "Shuffle queue", actions.shuffle,
                 PlayerGesture.Shuffle, secondary, tone = if (state.shuffle) PulseCitron else PulsePeriwinkle.copy(alpha = .68f),
                 ink = Color.Black, corner = if (state.shuffle) 15.dp else 22.dp, checked = state.shuffle)
             PlayerControlButton(Icons.Rounded.SkipPrevious, "Previous track", actions.previous, PlayerGesture.Previous,
@@ -155,7 +155,7 @@ private fun PulseTransport(state: PlayerViewState, actions: PlayerActions, compa
             PulsePrimaryToggle(state, actions.toggle, center, buttonHeight)
             PlayerControlButton(Icons.Rounded.SkipNext, "Next track", actions.next, PlayerGesture.Next,
                 secondary, tone = ink.copy(.09f), corner = 18.dp)
-            PlayerControlButton(if (state.repeat == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+            if (!LocalSimpleInterface.current) PlayerControlButton(if (state.repeat == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                 when (state.repeat) { 1 -> "Repeat one"; 2 -> "Repeat all"; else -> "Repeat off" }, actions.repeat,
                 PlayerGesture.Repeat, secondary, tone = if (state.repeat != 0) PulsePeach else lerp(ink, PulsePeach, .87f),
                 ink = Color.Black, corner = if (state.repeat != 0) 15.dp else 22.dp, checked = state.repeat != 0)
@@ -209,6 +209,7 @@ internal fun PulsePrimaryToggle(
         val clicks=listOf(actions.lyrics,actions.timer,actions.queue)
         val tones=if (pulse) listOf(PulsePeriwinkle, colors.lilac, PulsePeach) else listOf(colors.blue,colors.lilac,colors.peach)
         icons.forEachIndexed {i,icon->
+            if (i == 1 && LocalSimpleInterface.current && state.sleepUntil <= 0) return@forEachIndexed
             val item = Modifier.weight(1f).fillMaxHeight().padding(vertical = 4.dp)
             if (pulse) {
                 val gesture = when (i) { 0 -> PlayerGesture.Lyrics; 1 -> PlayerGesture.Timer; else -> PlayerGesture.Queue }

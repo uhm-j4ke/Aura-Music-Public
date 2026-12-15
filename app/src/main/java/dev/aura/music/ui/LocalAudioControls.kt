@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.aura.music.data.Track
@@ -31,18 +31,22 @@ internal fun LocalAudioControls(
     onChooseFolder: () -> Unit, onChooseFiles: () -> Unit, onRescan: () -> Unit,
     onCancel: () -> Unit, onGrouping: (LocalGrouping) -> Unit,
 ) {
-    ChoiceRow(if (folderSelected || scanning) 3 else 2) { compact ->
-        BrowseButton(if (folderSelected) "Folder" else "Pick folder", onChooseFolder, Modifier.weight(1f),
-            enabled = !scanning, compact = true)
-        if (scanning) BrowseButton("Cancel", onCancel, Modifier.weight(1f),
-            style = BrowseButtonStyle.Outlined, compact = true)
-        else if (folderSelected) BrowseButton("Rescan", onRescan, Modifier.weight(1f),
-            style = BrowseButtonStyle.Tonal, compact = true)
-        BrowseButton("Pick files", onChooseFiles, Modifier.weight(1f), style = BrowseButtonStyle.Tonal,
-            enabled = !scanning, icon = Icons.Rounded.AudioFile.takeUnless { compact }, compact = true)
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f)) {
+            ActionSelector("Group by", grouping.label, LocalGrouping.entries.map { it.label }) { label ->
+                onGrouping(LocalGrouping.entries.first { it.label == label })
+            }
+        }
+        if (scanning) TextButton(onClick = onCancel) { Text("Cancel scan") }
+        else Box {
+            BrowseAction(Icons.Rounded.FolderOpen, "Manage local audio", { menu = true })
+            AuraPopup(menu, { menu = false }) {
+                AuraMenuItem(text = { Text("Choose folder") }, onClick = { menu = false; onChooseFolder() })
+                AuraMenuItem(text = { Text("Add files") }, onClick = { menu = false; onChooseFiles() })
+                if (folderSelected) AuraMenuItem(text = { Text("Rescan folder") }, onClick = { menu = false; onRescan() })
+            }
+        }
     }
     if (scanning) AuraProgressBar(Modifier.fillMaxWidth())
-    BrowseFilters(LocalGrouping.entries.map { it.label }, grouping.label) { label ->
-        LocalGrouping.entries.firstOrNull { it.label == label }?.let(onGrouping)
-    }
 }

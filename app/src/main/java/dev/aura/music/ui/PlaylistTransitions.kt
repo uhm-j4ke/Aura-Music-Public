@@ -28,30 +28,92 @@ private fun durationLabel(seconds: Int) = when (seconds) {
     else -> "$seconds s"
 }
 
+internal class MixControls(
+    val mix: PlaylistMix, val paused: Boolean, val toggle: () -> Unit,
+    val defaults: () -> Unit, val open: (Int) -> Unit,
+) {
+    @Composable fun Header() = MixHeader(mix, paused, toggle, defaults)
+
+    @Composable fun Link(songs: List<Pair<String, Track>>, index: Int) {
+        if (!mix.enabled || index !in 0 until songs.lastIndex) return
+        val (a, from) = songs[index]
+        val (b, to) = songs[index + 1]
+        val choice = if (sameAlbum(from, to) && !mix.custom(a, b)) MixTransition(0) else mix.transition(a, b)
+        MixLink(from, to, choice) { open(index) }
+    }
+}
+
+private fun sameAlbum(from: Track, to: Track) =
+    from.album.isNotBlank() && from.album.trim().equals(to.album.trim(), true)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlaylistTransitions(vm: MainViewModel, playlist: String, songs: List<Pair<String, Track>>) {
+internal fun rememberMixControls(vm: MainViewModel, playlist: String, songs: List<Pair<String, Track>>): MixControls {
     val prefs by vm.settings.collectAsStateWithLifecycle()
     val key = playlistMixKey(playlist)
     val mix = remember(prefs[key]) { PlaylistMix.read(prefs[key]) }
-    var open by rememberSaveable(playlist) { mutableStateOf(false) }
+    var defaults by rememberSaveable(playlist) { mutableStateOf(false) }
+    var fromId by rememberSaveable(playlist) { mutableStateOf<String?>(null) }
+    var toId by rememberSaveable(playlist) { mutableStateOf<String?>(null) }
     val paused = mixingSuspended(prefs)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        FilterChip(selected = mix.enabled, onClick = { vm.set(key, mix.copy(enabled = !mix.enabled).encode()) },
-            label = { Text(if (mix.enabled) "Mix on" else "Mix") },
-            leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, Modifier.size(18.dp)) })
-        if (mix.enabled) TextButton(onClick = { open = true }) { Text("Edit transitions") }
-        else Text("Blend songs as they play", style = MaterialTheme.typography.bodySmall, color = Muted)
+    fun update(edit: (PlaylistMix) -> PlaylistMix) {
+        vm.task { vm.graph.preferences.update(key) { edit(PlaylistMix.read(it)).encode() } }
     }
-    if (mix.enabled && paused) Text("Mix is paused by your power settings.", color = Muted)
-    if (open && mix.enabled) ModalBottomSheet(
-        onDismissRequest = { open = false },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    val close = { fromId = null; toId = null; defaults = false }
+    val index = if (fromId == null) -1 else songs.indexOfFirst { it.first == fromId }
+    val valid = index >= 0 && songs.getOrNull(index + 1)?.first == toId && toId != null
+    if (mix.enabled && (defaults || valid)) ModalBottomSheet(
+        onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        TransitionEditor(songs, mix, paused, onSave = { vm.set(key, it.encode()) }, onClose = { open = false }) { index, ms ->
-            vm.playPlaylist(playlist, songs, index, ms)
-            open = false
+        if (valid) {
+            val (a, from) = songs[index]
+            val (b, to) = songs[index + 1]
+            val peaks by produceState<Pair<FloatArray?, FloatArray?>?>(null, a, b) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    mixPeaks(vm.graph, from, true) to mixPeaks(vm.graph, to, false)
+                }
+            }
+            val initial = if (sameAlbum(from, to) && !mix.custom(a, b)) MixTransition(0) else mix.transition(a, b)
+            var preview by remember(a, b) { mutableStateOf<MixTransition?>(null) }
+            var progress by remember(a, b) { mutableStateOf<Float?>(null) }
+            val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+            DisposableEffect(lifecycle) {
+                val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) preview = null
+                }
+                lifecycle.addObserver(observer)
+                onDispose { lifecycle.removeObserver(observer) }
+            }
+            LaunchedEffect(preview, paused, a, b) {
+                progress = null
+                val draft = preview ?: return@LaunchedEffect
+                if (!paused) {
+                    vm.controller?.pause()
+                    try {
+                        playMixSample(vm.graph, from, to, draft) { progress = it }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        vm.notify("Couldn’t preview this transition.")
+                    }
+                }
+                preview = null
+            }
+            PairEditor(from, to, initial, paused, save = { value ->
+                update { it.edit(a, b, value) }
+                close()
+            }, preview = { draft -> preview = if (preview == null) draft else null },
+                close = close, peaks = peaks, playing = preview != null, progress = progress)
+        } else {
+            TransitionEditor(songs, mix, paused, onSave = { vm.set(key, it.encode()) }, onClose = close) { i, ms ->
+                vm.playPlaylist(playlist, songs, i, ms)
+                close()
+            }
         }
+    }
+    return MixControls(mix, paused, { update { it.copy(enabled = !it.enabled) } }, { defaults = true }) { i ->
+        fromId = songs[i].first
+        toId = songs[i+1].first
     }
 }
 
@@ -68,7 +130,7 @@ internal fun TransitionEditor(
                 Text("Mix transitions", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = onClose) { Text("Done") }
             }
-            Text("Auto sets the overlap from the shorter song’s length. Album neighbours and repeated tracks play without overlap.",
+            Text("Auto sets the overlap from the shorter song’s length. Tap Mix between songs for detailed editing. Album tracks stay gapless unless you customise that pair.",
                 style = MaterialTheme.typography.bodySmall, color = Muted)
             Text("Playlist default", Modifier.padding(top = 18.dp), style = MaterialTheme.typography.titleMedium)
             TransitionOptions(mix.default) { onSave(mix.copy(default = it)) }
@@ -78,7 +140,7 @@ internal fun TransitionEditor(
             val (a, from) = songs[i]
             val (b, to) = songs[i + 1]
             val choice = mix.transition(a, b)
-            val natural = from.id == to.id || (from.album.isNotBlank() && from.album.trim().equals(to.album.trim(), true))
+            val natural = from.id == to.id || (sameAlbum(from, to) && !mix.custom(a, b))
             val window = choice.durationMs(from.duration, to.duration)
             val active = expanded == a && !natural
             Column {
@@ -89,7 +151,7 @@ internal fun TransitionEditor(
                         Text(when {
                             natural -> "Natural transition"
                             window == 0L -> "No overlap"
-                            else -> "${durationLabel(choice.seconds)} · ${choice.shape.label}"
+                            else -> "${choice.shortName()} · ${choice.shape.label}"
                         }, style = MaterialTheme.typography.bodySmall, color = Muted)
                     }
                     if (!natural) Icon(if (active) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
@@ -112,10 +174,10 @@ internal fun TransitionEditor(
 private fun TransitionOptions(value: MixTransition, update: (MixTransition) -> Unit) {
     val outgoing = MaterialTheme.colorScheme.onSurface.copy(alpha = .55f)
     val incoming = MaterialTheme.colorScheme.primary
-    if (value.seconds != 0) Canvas(Modifier.fillMaxWidth().height(48.dp).padding(vertical = 6.dp)) {
+    if (value.useBars || value.seconds != 0) Canvas(Modifier.fillMaxWidth().height(48.dp).padding(vertical = 6.dp)) {
         fun point(i: Int, fadeIn: Boolean): Offset {
             val t = i / 48f
-            val gain = value.shape.progress(t)
+            val gain = value.blend(t)
             return Offset(size.width * t, size.height * (1 - crossfadeGain(if (fadeIn) gain else 1 - gain)))
         }
         for (i in 1..48) {
@@ -126,9 +188,9 @@ private fun TransitionOptions(value: MixTransition, update: (MixTransition) -> U
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val labels = durations.map(::durationLabel)
         Box(Modifier.weight(1f)) {
-            OptionMenu("Overlap", durationLabel(value.seconds), labels) { update(value.copy(seconds = durations[labels.indexOf(it)])) }
+            OptionMenu("Overlap", if (value.useBars) value.shortName() else durationLabel(value.seconds), labels) { update(value.copy(seconds = durations[labels.indexOf(it)], bars = 0)) }
         }
-        if (value.seconds != 0) Box(Modifier.weight(1f)) {
+        if (value.useBars || value.seconds != 0) Box(Modifier.weight(1f)) {
             OptionMenu("Fade", value.shape.label, FadeShape.entries.map { it.label }) { label ->
                 update(value.copy(shape = FadeShape.entries.first { it.label == label }))
             }

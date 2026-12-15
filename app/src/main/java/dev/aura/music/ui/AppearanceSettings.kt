@@ -35,7 +35,7 @@ internal fun AppearanceSettings(
     val playerLayout = PlayerLayout.from(prefs["playerLayout"])
     val dark = !usesLightTheme(prefs)
     val playerBackground = PlayerBackground.selected(prefs)
-    val interfaceBackground = appBackground(prefs, interfaceStyle)
+    val interfaceBackground = if (parseColour(prefs[BROWSE_COLOUR]) == null) appBackground(prefs, interfaceStyle).label else "Custom"
     val motion = LocalInterfaceMotion.current
     val appMotion = LocalAppMotion.current
     val reducedMotion = prefs["reducedMotion"] == "true"
@@ -43,6 +43,12 @@ internal fun AppearanceSettings(
     val track = currentTrack ?: Track("appearance-preview", "Track title", "Artist")
     when (page) {
         SettingsPage.Appearance -> {
+            SettingsPanel {
+                SettingToggle("Simple interface", prefs[SIMPLE_INTERFACE] == "true",
+                    summary = "Focus on music with fewer shortcuts, a simpler Home and roomier lists.") {
+                    set(mapOf(SIMPLE_INTERFACE to it.toString()))
+                }
+            }
             SettingsPanel(spacing = 0.dp) {
                 SettingsLink(SettingsPage.Interface, "Home, Search and Library · ${interfaceStyle.label}", open)
                 HorizontalDivider()
@@ -53,7 +59,7 @@ internal fun AppearanceSettings(
                 SettingsLink(SettingsPage.AppIcon, "Home screen and app drawer", open)
             }
             SettingsPanel(spacing = 0.dp) {
-                SettingsLink(SettingsPage.Background, "${interfaceBackground.label} · ${playerBackground.label}", open)
+                SettingsLink(SettingsPage.Background, "App colours, dock and Now Playing", open)
                 HorizontalDivider()
                 val motionLabel = when {
                     reducedMotion -> "Reduced motion"
@@ -79,7 +85,7 @@ internal fun AppearanceSettings(
             Crossfade(interfaceStyle, animationSpec = tween(if (motion) 180 else 0), label = "interface-preview") { style ->
                 PreviewPhone("${style.label} app interface") { InterfacePreview(style, track, prefs) }
             }
-            SettingsPanel { SettingsLink(SettingsPage.Background, interfaceBackground.label, open) }
+            SettingsPanel { SettingsLink(SettingsPage.Background, interfaceBackground, open) }
         }
         SettingsPage.Player -> {
             AppearanceOptions(PlayerLayout.available.map { it.label }, playerLayout.label) {
@@ -103,11 +109,12 @@ internal fun AppearanceSettings(
         }
         SettingsPage.AppIcon -> LauncherIconSettings()
         SettingsPage.Background -> {
+            ColourPanel(prefs, set)
             SettingsPanel {
                 Text("App background", style = MaterialTheme.typography.titleMedium)
-                AppearanceDescription("Solid black applies to browsing and Settings across appearances.")
-                AppearanceOptions(AppBackground.entries.map { it.label }, interfaceBackground.label) { label ->
-                    set(appBackgroundSettings(interfaceStyle, AppBackground.entries.first { it.label == label }))
+                AppearanceDescription(if (parseColour(prefs[BROWSE_COLOUR]) != null) "Custom colour active. Pick a background below to replace it." else "Solid black applies to browsing and Settings across appearances.")
+                AppearanceOptions(AppBackground.entries.map { it.label }, interfaceBackground) { label ->
+                    set(appBackgroundSettings(interfaceStyle, AppBackground.entries.first { it.label == label }) + (BROWSE_COLOUR to ""))
                 }
             }
             SettingsPanel {
@@ -143,7 +150,7 @@ internal fun AppearanceSettings(
                     set(mapOf(STAGGERED_ENTRANCES to it.toString()))
                 }
                 HorizontalDivider()
-                AppearanceSwitch("Stagger on scroll", "Reveal song rows while you scroll.",
+                AppearanceSwitch("Stagger on scroll", "Bring songs, playlists and cards into view as you scroll.",
                     scrollStaggerEnabled(prefs)) {
                     set(mapOf(SCROLL_STAGGERED_ENTRANCES to it.toString()))
                 }
@@ -248,7 +255,7 @@ private fun InterfacePreview(style: InterfaceStyle, track: Track, prefs: Map<Str
     val light = usesLightTheme(prefs, style)
     val solidBlack = prefs[SOLID_BLACK_BACKGROUND] == "true"
     val cover = rememberPlayerLook(track.artwork.takeUnless { solidBlack })
-    val look = remember(style, cover, light, solidBlack) { appInterfaceLook(style, cover, light, solidBlack) }
+    val look = remember(style, cover, light, solidBlack) { appInterfaceLook(style, cover, light, solidBlack) }.withBackground(LocalBrowseColour.current)
     val unique = style == InterfaceStyle.Pulse || style == InterfaceStyle.Unique || style == InterfaceStyle.Spotify
     val spotify = style == InterfaceStyle.Spotify
     val ember = style == InterfaceStyle.Ember
@@ -274,7 +281,7 @@ private fun InterfacePreview(style: InterfaceStyle, track: Track, prefs: Map<Str
         ) {
             BrowsingDockLayout(
                 dock = { modifier ->
-                    FloatingPlaybackDock(track, true, 84_000L, 240_000L, "Home", look, false, {}, {}, {}, {},
+                    FloatingPlaybackDock(track, true, 84_000L, 240_000L, "Home", look.withBackground(LocalDockColours.current.background), false, {}, {}, {}, {},
                         modifier, layout = effectiveDockLayout(prefs + ("interfaceStyle" to style.label)),
                         controlsStyle = playerControlsStyle(prefs, false), navigationMotion = false)
                 },

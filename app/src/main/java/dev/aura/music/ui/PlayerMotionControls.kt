@@ -271,7 +271,7 @@ internal fun PlayerTransportRow(
             label = "player transport spacing")
         // On narrow windows all five painted controls still fit on one baseline.
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides if (widths.side < 48.dp) widths.side else 48.dp) {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceBetween,
+            Row(Modifier.fillMaxSize(), horizontalArrangement = if (LocalSimpleInterface.current) Arrangement.SpaceEvenly else Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 content(widths.side, measured.coerceIn(0.dp, widths.center))
             }

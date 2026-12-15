@@ -22,12 +22,12 @@ internal fun crossfadeSeconds(preferences: Map<String, String>): Int =
 
 internal fun crossfadeGain(progress: Float): Float = sqrt(progress.coerceIn(0f, 1f))
 
-internal fun canCrossfade(from: MediaItem, to: MediaItem): Boolean {
+internal fun canCrossfade(from: MediaItem, to: MediaItem, allowAlbum: Boolean = false): Boolean {
     val album = from.mediaMetadata.albumTitle?.toString()?.trim().orEmpty()
     val nextAlbum = to.mediaMetadata.albumTitle?.toString()?.trim().orEmpty()
     val track = from.mediaMetadata.extras?.getString("trackId")
     return from.mediaId != to.mediaId && (track == null || track != to.mediaMetadata.extras?.getString("trackId")) &&
-        (album.isEmpty() || !album.equals(nextAlbum, ignoreCase = true))
+        (allowAlbum || album.isEmpty() || !album.equals(nextAlbum, ignoreCase = true))
 }
 
 /** The service's MediaSession player retains the queue. A temporary output overlaps one adjacent
@@ -35,7 +35,7 @@ internal fun canCrossfade(from: MediaItem, to: MediaItem): Boolean {
 internal class TrackCrossfade(
     private val player: ExoPlayer,
     private val scope: CoroutineScope,
-    private val createOutput: () -> ExoPlayer,
+    private val createOutput: (MixTransition?, Long) -> ExoPlayer,
 ) : Player.Listener {
     private class Overlap(val from: String, val to: String, val output: ExoPlayer, val originalGain: Float) {
         var started = false
@@ -152,7 +152,9 @@ internal class TrackCrossfade(
         val remaining = duration - player.currentPosition
         val mix = transition(from, to)
         val fadeMs = mix?.durationMs(duration, to?.mediaMetadata?.durationMs ?: 0L) ?: globalMs
-        if (fadeMs == 0L || to == null || !canCrossfade(from, to) || player.repeatMode == Player.REPEAT_MODE_ONE ||
+        val manual = mix != null && playlistMix.custom(
+            from.mediaMetadata.extras?.getString(MIX_ENTRY).orEmpty(), to?.mediaMetadata?.extras?.getString(MIX_ENTRY).orEmpty())
+        if (fadeMs == 0L || to == null || !canCrossfade(from, to, manual) || player.repeatMode == Player.REPEAT_MODE_ONE ||
             player.playbackParameters.speed != 1f || duration < fadeMs * 2 ||
             (to.mediaMetadata.durationMs?.let { it in 1..(fadeMs * 2) } == true)) {
             stopOverlap()
@@ -163,7 +165,7 @@ internal class TrackCrossfade(
         if (remaining > fadeMs + PREPARE_MS) return (remaining - fadeMs - PREPARE_MS).coerceAtMost(3000)
         val deck = active ?: if (remaining >= MIN_OVERLAP_MS) {
             try {
-                startPreparing(from, to)
+                startPreparing(from, to, mix, fadeMs)
             } catch (_: IllegalStateException) {
                 skippedPair = pair
                 stopOverlap()
@@ -180,7 +182,7 @@ internal class TrackCrossfade(
             }
             if (deck.output.isPlaying) {
                 val progress = (deck.output.currentPosition.toFloat() / (deck.output.currentPosition + remaining).coerceAtLeast(1L))
-                val fraction = mix?.shape?.progress(progress) ?: progress
+                val fraction = mix?.blend(progress) ?: progress
                 deck.output.volume = deck.originalGain * crossfadeGain(fraction)
                 player.volume = deck.originalGain * crossfadeGain(1f - fraction)
             }
@@ -188,8 +190,8 @@ internal class TrackCrossfade(
         return 35
     }
 
-    private fun startPreparing(from: MediaItem, to: MediaItem): Overlap {
-        val output = createOutput()
+    private fun startPreparing(from: MediaItem, to: MediaItem, mix: MixTransition?, fadeMs: Long): Overlap {
+        val output = createOutput(mix, fadeMs)
         val deck = Overlap(from.mediaId, to.mediaId, output, player.volume)
         overlap = deck
         output.volume = 0f

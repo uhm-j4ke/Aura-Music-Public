@@ -75,4 +75,4 @@ internal fun BrowsingDockLayout(
 }
 
 @Composable
-internal fun browsingPadding(all:Dp)=PaddingValues(start=all,end=all,top=all,bottom=all+LocalDockClearance.current)
+internal fun browsingPadding(all:Dp)=PaddingValues(start=minOf(pageInset(), all),end=minOf(pageInset(), all),top=minOf(14.dp, all),bottom=all+LocalDockClearance.current)

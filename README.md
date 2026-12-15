@@ -16,7 +16,8 @@ Choose **Classic**, **Pulse**, **Spotify** or **Ember** separately for browsing 
 ## Features
 
 - **Playback** — Queue songs, play next, shuffle, repeat, crossfade or set a sleep timer. Control playback over Bluetooth or from the lock screen.
-- **Playlist Mix** — Turn on Mix in a saved playlist. Use automatic transitions or choose the overlap and fade for each pair of songs. Tracks from the same album keep their natural transitions.
+- **Playlist Mix** — Turn on Mix in a saved playlist. Tap Mix between two tracks to preview and save a transition. Choose the overlap in seconds or bars, adjust the fade and bass timing, and add a high-pass or low-pass filter. Same-album songs play through naturally unless you edit the pair.
+- **Appearance** — Pick separate colours for the app background, dock and dock buttons. Turn on Simple interface for fewer controls, or enable Stagger on scroll in Dock and motion.
 - **Downloads** — Open a song’s menu and choose Remove download to free space while keeping likes and playlists.
 - **Music videos and lyrics** — Switch to the official music video when available. Follow synced lyrics and adjust timing for each song.
 - **Library** — Import playlists, back up playlists and likes, and search local or downloaded music offline.

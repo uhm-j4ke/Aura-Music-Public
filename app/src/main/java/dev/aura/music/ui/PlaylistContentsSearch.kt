@@ -63,7 +63,7 @@ internal fun PlaylistToolbar(onBack: () -> Unit, reveal: () -> Unit, trailing: @
 @Composable
 internal fun PlaylistSearchViewport(
     state: LazyListState,
-    topPadding: Dp = 20.dp,
+    topPadding: Dp = pageInset(),
     toolbar: @Composable (() -> Unit) -> Unit,
     content: @Composable (LazyListState, String) -> Unit,
 ) {

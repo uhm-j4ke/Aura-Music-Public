@@ -29,7 +29,7 @@ internal fun songOutlinePreference(prefs: Map<String, String>, style: InterfaceS
 
 @Composable
 internal fun SongTile(artwork: String?, modifier: Modifier, selected: Boolean, content: @Composable () -> Unit) {
-    val preference = LocalSongOutlinePreference.current
+    val preference = if (LocalSimpleInterface.current) false else LocalSongOutlinePreference.current
     if (preference == null && LocalFlatHomeRows.current && !selected) {
         Box(modifier) { content() }
         return

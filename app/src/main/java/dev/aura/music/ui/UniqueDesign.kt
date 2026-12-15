@@ -161,12 +161,12 @@ internal fun Modifier.uniqueGlass(ink:Color,radius:Dp=28.dp):Modifier {
 
 @Composable internal fun UniqueEntityHero(title:String,subtitle:String,art:String?) {
     val ink=LocalContentColor.current
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=16.dp).uniqueGlass(ink,30.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=8.dp).uniqueGlass(ink,30.dp)) {
         val wide=maxWidth>560.dp;val frameWidth=maxWidth
         if(wide) Row(Modifier.padding(22.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(24.dp)) {
             Artwork(art,180.dp,radius=24.dp);Column(Modifier.weight(1f)) {UniqueEntityTitle(title,subtitle)}
-        } else Column(Modifier.fillMaxWidth().padding(22.dp)) {
-            Artwork(art,minOf(frameWidth-44.dp,240.dp),Modifier.align(Alignment.CenterHorizontally).padding(bottom=20.dp),radius=24.dp)
+        } else Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Artwork(art,minOf(frameWidth-32.dp,188.dp),Modifier.align(Alignment.CenterHorizontally).padding(bottom=12.dp),radius=24.dp)
             UniqueEntityTitle(title,subtitle)
         }
     }

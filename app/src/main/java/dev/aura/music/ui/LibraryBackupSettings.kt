@@ -24,22 +24,8 @@ internal fun LibraryBackupSettings(vm: MainViewModel) {
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         it?.let(vm::previewLibraryBackup)
     }
-    SettingsPanel {
-        Text("Save your playlists, liked songs, and portable settings to a file you choose.", color = Muted)
-        Text("Add your audio files again on the new device to match local songs.", color = Muted)
-        TextButton(onClick = { export.launch("Aura-library-backup.json") }, enabled = !vm.backupBusy) {
-            Icon(Icons.Rounded.FileDownload, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Export library backup")
-        }
-        TextButton(onClick = { restore.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
-            enabled = !vm.backupBusy) {
-            Icon(Icons.Rounded.FileUpload, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Restore from backup")
-        }
-        if (vm.backupBusy) AuraProgressBar(Modifier.fillMaxWidth())
-    }
+    BackupSettings(vm.backupBusy, { export.launch("Aura-library-backup.json") },
+        { restore.launch(arrayOf("application/json", "text/*", "application/octet-stream")) })
     vm.libraryBackup?.let { backup ->
         RestoreLibraryDialog(backup, vm.backupBusy, vm.backupError, vm::closeBackupPreview, vm::restoreBackup)
     }
@@ -90,4 +76,24 @@ internal fun RestoreLibraryDialog(
             }
         },
     )
+}
+
+@Composable
+internal fun BackupSettings(busy: Boolean, export: () -> Unit, restore: () -> Unit) {
+    SettingsPanel {
+        Text("Save your playlists, liked songs, and portable settings to a file you choose.", color = Muted)
+        Text("Add your audio files again on the new device to match local songs.", color = Muted)
+        TextButton(onClick = export, enabled = !busy) {
+            Icon(Icons.Rounded.FileDownload, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Export library backup")
+        }
+        TextButton(onClick = restore,
+            enabled = !busy) {
+            Icon(Icons.Rounded.FileUpload, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Restore from backup")
+        }
+        if (busy) AuraProgressBar(Modifier.fillMaxWidth())
+    }
 }

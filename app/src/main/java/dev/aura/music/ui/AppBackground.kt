@@ -53,7 +53,7 @@ internal fun appInterfaceLook(style: InterfaceStyle, cover: PlayerLook?, light: 
 internal fun AppBackgroundSurface(
     look: PlayerLook, mode: AppBackground, artwork: String?, motion: Boolean, solidBlack: Boolean, strong: Boolean = false,
 ) {
-    if (solidBlack || mode != AppBackground.ArtworkBlur || artwork.isNullOrBlank()) {
+    if (LocalBrowseColour.current != null || solidBlack || mode != AppBackground.ArtworkBlur || artwork.isNullOrBlank()) {
         Box(Modifier.fillMaxSize().background(look.background))
     } else {
         SpotifyLiveBackdrop(look, artwork, motion,

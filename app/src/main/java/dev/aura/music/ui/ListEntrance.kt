@@ -96,7 +96,7 @@ internal fun Modifier.listEntrance(entrance: ListEntrance?, slot: Int): Modifier
 
 @Composable
 internal fun ListEntranceItem(entrance: ListEntrance?, slot: Int, content: @Composable () -> Unit) {
-    Box(Modifier.listEntrance(entrance, slot)) { content() }
+    Box(Modifier.scrollEntrance(slot).listEntrance(entrance, slot)) { content() }
 }
 
 @Composable
