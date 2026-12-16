@@ -2,7 +2,7 @@ plugins { id("app.cash.paparazzi"); id("com.android.application"); kotlin("andro
 android {
  namespace = "dev.aura.music"
  compileSdk = 36
- defaultConfig { applicationId = "dev.aura.music"; minSdk = 26; targetSdk = 35; versionCode = 70; versionName = "0.17.3"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+ defaultConfig { applicationId = "dev.aura.music"; minSdk = 26; targetSdk = 35; versionCode = 71; versionName = "0.17.4"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21; isCoreLibraryDesugaringEnabled = true }
  buildFeatures { compose = true; buildConfig = true }
  buildTypes {

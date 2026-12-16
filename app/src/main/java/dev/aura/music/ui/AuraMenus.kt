@@ -13,8 +13,11 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -50,6 +53,21 @@ internal fun auraMenuInk(): Color {
     val fill = auraMenuSurface()
     if (LocalDockColours.current.background != null || LocalBrowseColour.current != null) return fill.readableInk()
     return if (fill.luminance() > .37f) Color(0xff201c23) else Color(0xfffbf7fc)
+}
+
+// A popup inside a dialog must sample that window, not the page behind the dialog.
+@Composable
+internal fun rememberChildGlassWindow(): DockFrostSource? =
+    LocalGlassWindow.current?.let { rememberGlassWindow(true, it.look) }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SheetWithMenus(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val window = rememberChildGlassWindow()
+    ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.recordGlassWindow(window),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        CompositionLocalProvider(LocalGlassWindow provides window) { content() }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,15 +106,16 @@ internal fun AuraPopup(
     val shape = auraMenuShape()
     val glass = LocalGlassWindow.current != null
     val fill = auraMenuSurface()
-    // The menu's content is hosted by Popup. Keep its lens alive through the exit animation.
-    DropdownMenu(expanded, onDismissRequest, modifier = Modifier.widthIn(min = 172.dp, max = 312.dp),
+    // Material applies this modifier outside its padding and scroll viewport. Create
+    // the lens in the popup window only while it exists, including its exit animation.
+    val frame = Modifier.widthIn(min = 172.dp, max = 312.dp)
+    val surface = if (glass) frame.composed {
+        liquidMenu(shape, 18.dp, fill, auraMenuInk())
+    } else frame
+    DropdownMenu(expanded, onDismissRequest, modifier = surface,
         offset = DpOffset(0.dp, 5.dp), shape = shape, containerColor = if (glass) Color.Transparent else fill,
         tonalElevation = 0.dp, shadowElevation = if (LocalClassicInterface.current) 5.dp else 9.dp,
-        border = auraMenuBorder()) {
-        if (glass) androidx.compose.foundation.layout.Column(
-            Modifier.liquidMenu(shape, 18.dp, fill, auraMenuInk()), content = content)
-        else content()
-    }
+        border = if (glass) null else auraMenuBorder(), content = content)
 }
 
 @Composable

@@ -326,19 +326,19 @@ internal fun LandscapeVideoScreen(
                         Box {
                             LandscapeVideoButton(Icons.Rounded.Menu, "Video playback settings",
                                 { onSettings(true) }, gesture = PlayerGesture.Menu)
-                            DropdownMenu(expanded = settingsOpen, onDismissRequest = { onSettings(false) },
-                                containerColor = Color(0xFF202024)) {
-                                DropdownMenuItem(text = { Text("Playback speed", color = Color.White.copy(.72f)) },
+                            AuraPopup(settingsOpen, { onSettings(false) }) {
+                                val ink = auraMenuInk()
+                                AuraMenuItem(text = { Text("Playback speed", color = ink.copy(.82f)) },
                                     enabled = false, onClick = {})
                                 for (option in videoSpeeds) {
-                                    DropdownMenuItem(
-                                        text = { Text(if (option == 1f) "Normal" else "${option}×", color = Color.White) },
-                                        trailingIcon = if (option == speed) { { Icon(Icons.Rounded.Check, "Selected", tint = videoAccent()) } } else null,
+                                    AuraMenuItem(
+                                        text = { Text(if (option == 1f) "Normal" else "${option}×") },
+                                        trailingIcon = if (option == speed) { { Icon(Icons.Rounded.Check, "Selected") } } else null,
                                         onClick = { onSpeed(option) },
                                     )
                                 }
-                                HorizontalDivider(color = Color.White.copy(.18f))
-                                DropdownMenuItem(text = { Text("Switch to Music", color = Color.White) }, onClick = onMusic)
+                                HorizontalDivider(color = ink.copy(.18f))
+                                AuraMenuItem(text = { Text("Switch to Music") }, onClick = onMusic)
                             }
                         }
                     }

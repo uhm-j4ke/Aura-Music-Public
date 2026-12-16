@@ -375,13 +375,16 @@ internal fun NowPlaying(
                         timer = false
                     }
                 }
-            if (menu)
-                PlayerOptionsContainer("Player options",look.background,c,{menu=false}) {
+            if (menu) {
+                val custom = if (LocalGlassWindow.current != null)
+                    LocalDockColours.current.background ?: LocalBrowseColour.current else null
+                val menuInk = custom?.readableInk() ?: c
+                PlayerOptionsContainer("Player options", custom ?: look.background, menuInk, { menu = false }) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp).padding(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SongTitle(t.title, fontSize = 24.sp, fontWeight = FontWeight.Bold,
                             fontFamily = if (layout == PlayerLayout.Classic) FontFamily.Serif else null)
-                        SingleLineLabel(t.artist, color = c.copy(.6f))
+                        SingleLineLabel(t.artist, color = menuInk.copy(.85f))
                         Spacer(Modifier.height(16.dp))
                         vm.playbackError?.let {
                             Text(it, fontSize = 12.sp)
@@ -431,6 +434,7 @@ internal fun NowPlaying(
                         }
                     }
                 }
+            }
         }
     }
     sharingArtwork?.let { track ->

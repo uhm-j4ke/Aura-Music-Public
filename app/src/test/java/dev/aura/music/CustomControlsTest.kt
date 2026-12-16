@@ -51,6 +51,46 @@ class CustomControlsTest {
 
     private suspend fun tap(label: String) = touch(control(label).boundsInRoot.center)
 
+    @Test fun queueHeaderAndTrackMenusOnlyCaptureWhileOpen() {
+        view = ComposeView(paparazzi.context)
+        var checked = false
+        view.setContent {
+            root = LocalView.current as RootForTest
+            val dock = DockColours(Color(0xFF281349), Color(0xFFACF1CC))
+            val look = appInterfaceLook(InterfaceStyle.Classic, null, true, false)
+            val window = requireNotNull(rememberGlassWindow(true, look))
+            var generation by remember { mutableIntStateOf(0) }
+            val rows = remember { listOf("Bloom", "Amber Skies", "Daybreak").mapIndexed { i, name ->
+                QueueEntry("row-$i", Track("track-$i", name, "Nova Lane", duration = 180000L))
+            } }
+            MaterialTheme {
+                CompositionLocalProvider(LocalGlassWindow provides window, LocalDockColours provides dock) {
+                    Surface(Modifier.fillMaxSize().recordGlassWindow(window)) {
+                        key(generation) {
+                            UpcomingQueuePanel(null, rows, false, 0, {}, {}, {}, {}, { _, _ -> }, { _, _ -> },
+                                onSavePlaylist = {}, onPriorityCopy = {})
+                        }
+                    }
+                }
+            }
+            LaunchedEffect(window) {
+                delay(500)
+                for (label in listOf("Queue options", "Queue actions for Amber Skies")) {
+                    assertEquals("Closed menus should not capture frames", 0, window.windows)
+                    tap(label)
+                    delay(300)
+                    assertEquals("Only $label needs a glass surface", 1, window.windows)
+                    generation++
+                    delay(400)
+                    assertEquals("Leaving the queue must release the capture", 0, window.windows)
+                }
+                checked = true
+            }
+        }
+        paparazzi.gif(view, name = "174-queue-glass", start = 0, end = 3600, fps = 10)
+        assertTrue("Both queue menus were checked", checked)
+    }
+
     @Test fun moreMenuKeepsCustomColours() {
         view = ComposeView(paparazzi.context)
         val dock = DockColours(Color(0xFF281349), Color(0xFFACF1CC))

@@ -20,6 +20,8 @@ Choose **Classic**, **Pulse**, **Spotify** or **Ember** separately for browsing 
 - **Beat matching** — Flow estimates tempo, key and energy on your device. Compatible tracks line up on the beat and gently return to normal speed. Use Match beats between two songs in Mix to fine-tune and save a transition.
 - **Playlist Mix** — Turn on Mix in a saved playlist. Tap Mix between two tracks to preview and save a transition. Tap the duration below the waveform to adjust seconds, bars or beat offset. Open Volume, Bass EQ or Effects for more control. The playlist sampler is in the playlist menu. Same-album songs play through naturally unless you edit the pair.
 - **Appearance** — Pick separate colours for the app background, dock and dock buttons. Turn on Simple interface for fewer controls, or enable Stagger on scroll in Dock and motion.
+- **Landscape** — Browse covers in a wide grid, switch Library sections on the left and search from the dock. After 10 seconds, the mini-player shrinks to a circular cover. Tap it to bring the controls back.
+- **Liquid Glass** — On Android 13 and newer, turn on Liquid Glass in Appearance to see the background through the dock, playback button and menus, including the queue. Your colour choices still apply.
 - **Downloads** — Open a song’s menu and choose Remove download to free space while keeping likes and playlists.
 - **Music videos and lyrics** — Switch to the official music video when available. Follow synced lyrics and adjust timing for each song.
 - **Library** — Import playlists, back up playlists and likes, and search local or downloaded music offline.
