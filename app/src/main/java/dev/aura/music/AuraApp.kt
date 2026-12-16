@@ -56,8 +56,11 @@ class Graph(val app: Application) {
     val db = Room.databaseBuilder(app, LibraryDb::class.java, "aura.db").build()
     val dao = db.library()
     val preferences = Preferences(app)
-    internal val ultraLowPower: StateFlow<Boolean?> = preferences.values
-        .map(::ultraLowPowerEnabled)
+    // Power mode and appearance must describe the same initial frame, including after service restarts.
+    internal val loadedPreferences: StateFlow<Map<String, String>?> =
+        preferences.values.stateIn(scope, SharingStarted.Eagerly, null)
+    internal val ultraLowPower: StateFlow<Boolean?> = loadedPreferences
+        .map { it?.let(::ultraLowPowerEnabled) }
         .stateIn(scope, SharingStarted.Eagerly, null)
     internal val listeningHistory by lazy { dev.aura.music.analytics.ListeningStore(app, scope) }
     val diagnostics =

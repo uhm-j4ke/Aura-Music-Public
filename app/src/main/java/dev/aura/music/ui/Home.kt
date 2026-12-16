@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.aura.music.MainViewModel
@@ -199,7 +200,7 @@ internal fun HomeContent(
                 }
             }
             if (recent.isNotEmpty()) {
-                item { HomeSectionHeading("Recently played", onRecent) }
+                item { HomeSectionHeading("Recently played", onRecent.takeIf { recent.size > 6 }) }
                 items(recent.take(6)) { track -> songRow(track) { onPlay(track) } }
             }
             if (playlists.isNotEmpty()) {
@@ -273,8 +274,9 @@ internal fun HomeContent(
             }
             var nextSlot = 0
             val defaultSections = defaultHomeSections(appearance)
+            // The split layout draws its first Discover shelf in the Mix section.
             val splitSpotifyDiscovery = all && spotify && (layout == null || layout.order == defaultSections) &&
-                layout?.hidden?.contains(HomeSection.Discover) != true
+                layout?.hidden?.contains(HomeSection.Discover) != true && layout?.hidden?.contains(HomeSection.Mix) != true
             val sections = if (!all) listOf(HomeSection.Recent, HomeSection.Playlists, HomeSection.Discover)
                 else if (splitSpotifyDiscovery) defaultSections - HomeSection.Discover + HomeSection.Discover
                 else layout?.order ?: defaultSections
@@ -448,10 +450,12 @@ internal fun HomeSectionHeading(title: String, seeAll: (() -> Unit)? = null) {
     val classic = LocalClassicInterface.current
     Row(Modifier.fillMaxWidth().padding(top = if (classic) 14.dp else 18.dp, bottom = if (classic) 5.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        SingleLineLabel(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
             fontWeight = if (LocalPulseInterface.current) FontWeight.ExtraBold else FontWeight.Bold)
         seeAll?.let {
-            TextButton(onClick = it, colors = ButtonDefaults.textButtonColors(contentColor = homeActionInk())) { SingleLineLabel("See all") }
+            TextButton(onClick = it, modifier = Modifier.semantics { contentDescription = "See all ${title.lowercase()}" },
+                colors = ButtonDefaults.textButtonColors(contentColor = homeActionInk())) { SingleLineLabel("See all") }
         }
     }
 }

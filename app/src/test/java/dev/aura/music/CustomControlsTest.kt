@@ -1,0 +1,154 @@
+package dev.aura.music
+
+import android.os.SystemClock
+import android.view.MotionEvent
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.*
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import dev.aura.music.data.Track
+import dev.aura.music.playback.*
+import dev.aura.music.ui.*
+import kotlinx.coroutines.delay
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+class CustomControlsTest {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    private lateinit var root: RootForTest
+    private lateinit var view: ComposeView
+
+    private fun control(label: String): SemanticsNode {
+        fun find(node: SemanticsNode): SemanticsNode? {
+            if (node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true ||
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true) return node
+            return node.children.firstNotNullOfOrNull { find(it) }
+        }
+        return requireNotNull(find(root.semanticsOwner.unmergedRootSemanticsNode)) { "Missing $label" }
+    }
+
+    private suspend fun touch(start: Offset, end: Offset = start) {
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int, point: Offset) {
+            val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, point.x, point.y, 0)
+            try { view.dispatchTouchEvent(e) } finally { e.recycle() }
+        }
+        send(MotionEvent.ACTION_DOWN, start)
+        delay(80)
+        if (start != end) { send(MotionEvent.ACTION_MOVE, end); delay(80) }
+        send(MotionEvent.ACTION_UP, end)
+        delay(240)
+    }
+
+    private suspend fun tap(label: String) = touch(control(label).boundsInRoot.center)
+
+    @Test fun moreMenuKeepsCustomColours() {
+        view = ComposeView(paparazzi.context)
+        val dock = DockColours(Color(0xFF281349), Color(0xFFACF1CC))
+        var checked = false
+        var painted = false
+        view.setContent {
+            root = LocalView.current as RootForTest
+            var open by remember { mutableStateOf(false) }
+            MaterialTheme {
+                CompositionLocalProvider(LocalDockColours provides dock, LocalBrowseColour provides Color.White) {
+                    val look = appInterfaceLook(InterfaceStyle.Classic, null, true, false).withBackground(dock.background)
+                    assertEquals(dock.background, auraMenuSurface())
+                    Column(Modifier.fillMaxSize()) {
+                        Box {
+                            TextButton({ open = true }) { Text("More") }
+                            AuraPopup(open, { open = false }) {
+                                assertEquals(dock.background, auraMenuSurface())
+                                assertEquals(Color.White, auraMenuInk())
+                                SideEffect { painted = true }
+                                AuraMenuItem({ Text("Playlist sampler") }, { open = false })
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        FloatingPlaybackDock(null, false, 0, 0, "Home", look, false, {}, {}, {}, {})
+                    }
+                }
+            }
+            LaunchedEffect(Unit) {
+                delay(300)
+                tap("More")
+                assertTrue(open)
+                delay(300)
+                open = false
+                delay(400)
+                checked = true
+            }
+        }
+        paparazzi.gif(view, name = "173-dock-more", start = 0, end = 1800, fps = 8)
+        assertTrue("Menu opened and closed", checked)
+        assertTrue("Custom menu rendered", painted)
+    }
+
+    @Test fun dragSaveRecallAndApply() {
+        view = ComposeView(paparazzi.context)
+        var applied = ""
+        var saved by mutableStateOf(emptyList<String>())
+        view.setContent {
+            root = LocalView.current as RootForTest
+            MaterialTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    ColourControls("Dock buttons", "000000", saved, { saved = it }, { applied = it }, {})
+                }
+            }
+            LaunchedEffect(Unit) {
+                delay(300)
+                val dial = control("Hue and saturation").boundsInRoot
+                touch(dial.center, Offset(dial.right - 1f, dial.center.y))
+                tap("Save colour")
+                assertEquals(listOf("FF0000"), saved)
+                tap("#141418")
+                tap("#FF0000")
+                tap("Apply")
+            }
+        }
+        paparazzi.gif(view, name = "173-colour-wheel", start = 0, end = 2700, fps = 8)
+        assertEquals("FF0000", applied)
+    }
+
+    @Test fun mixPanelsRetainBeatGrid() {
+        view = ComposeView(paparazzi.context)
+        var result: MixTransition? = null
+        val song = Track("1", "Amber Skies", "Mira Cole", duration = 180000)
+        view.setContent {
+            root = LocalView.current as RootForTest
+            MaterialTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    PairEditor(song, song.copy(id = "2", title = "Dawn"), MixTransition(), false,
+                        { result = it }, {}, {}, detect = { MixTransition(bars = 4, tempoRatio = .97f, beatShiftMs = 40) })
+                }
+            }
+            LaunchedEffect(Unit) {
+                delay(300)
+                tap("Match beats")
+                tap("Rise")
+                tap("Overlap and timing")
+                control("Beat offset · ms")
+                tap("Overlap and timing")
+                tap("Volume")
+                tap("Early")
+                tap("Bass EQ")
+                tap("Flat")
+                tap("Effects")
+                tap("High pass")
+                tap("Save")
+            }
+        }
+        paparazzi.gif(view, name = "173-mix-editor", start = 0, end = 4900, fps = 8)
+        assertEquals(MixTransition(bars = 4, tempoRatio = .97f, beatShiftMs = 40,
+            shape = FadeShape.Early, filter = MixFilter.HighPass), result)
+    }
+}

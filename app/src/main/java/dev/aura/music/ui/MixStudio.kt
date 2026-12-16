@@ -30,19 +30,19 @@ private val recipes = linkedMapOf(
 
 internal fun MixTransition.shortName(): String =
     recipes.entries.firstOrNull { it.value == this }?.key ?: when {
-        useBars -> "$bars bars"
+        matched -> "Beat match"
+        useBars -> if (bars == 1) "1 bar" else "$bars bars"
         seconds == 0 -> "No overlap"
         seconds > 0 -> "$seconds s"
         else -> "Custom"
     }
 
 @Composable
-internal fun MixHeader(mix: PlaylistMix, paused: Boolean, toggle: () -> Unit, edit: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun MixHeader(mix: PlaylistMix, paused: Boolean, toggle: () -> Unit, edit: () -> Unit, flow: () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowButton(flow)
         MixToggle(mix.enabled, toggle)
-        if (mix.enabled) TextButton(onClick = edit) { ActionLabel("Edit transitions") }
-        else if (!LocalSimpleInterface.current) Text("Blend songs as they play", style = MaterialTheme.typography.bodySmall, color = Muted)
+        if (mix.enabled) IconButton(edit) { Icon(Icons.Rounded.Tune, "Edit mix") }
     }
     if (mix.enabled && paused) Text("Mix is paused by your power settings.", color = Muted)
 }
@@ -92,21 +92,39 @@ internal fun PairEditor(
     from: Track, to: Track, initial: MixTransition, paused: Boolean,
     save: (MixTransition?) -> Unit, preview: (MixTransition) -> Unit, close: () -> Unit,
     peaks: Pair<FloatArray?, FloatArray?>? = null, playing: Boolean = false, progress: Float? = null,
+    detect: suspend () -> MixTransition? = { null },
 ) {
     var raw by rememberSaveable(from.id, to.id) { mutableStateOf(Json.encodeToString(initial)) }
     val value = remember(raw) { Json.decodeFromString<MixTransition>(raw) }
     fun update(next: MixTransition) { if (playing) preview(value); raw = Json.encodeToString(next) }
+    var checking by remember { mutableStateOf(false) }
+    var unmatched by remember { mutableStateOf(false) }
+    var detail by rememberSaveable(from.id, to.id) { mutableStateOf<String?>(null) }
+    fun toggle(name: String) { detail = if (detail == name) null else name }
+    LaunchedEffect(checking) {
+        if (checking) {
+            val suggested = detect()
+            unmatched = suggested == null
+            if (suggested != null) {
+                val latest = Json.decodeFromString<MixTransition>(raw)
+                update(latest.copy(seconds = -1, bpm = suggested.bpm, bars = suggested.bars,
+                    beatShiftMs = suggested.beatShiftMs, tempoRatio = suggested.tempoRatio))
+            }
+            checking = false
+        }
+    }
     val duration = value.durationMs(from.duration, to.duration)
     val dark = MaterialTheme.colorScheme.surface.luminance() < .4f
     val cyan = if (dark) Color(0xFF64D5FB) else Color(0xFF006689)
     val pink = if (dark) Color(0xFFF8A1DF) else Color(0xFFA00066)
     val same = from.id == to.id
-    val canPreview = !paused && !same && from.duration > 0L
+    val canPreview = !checking && !paused && !same && from.duration > 0L
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(close) { Icon(Icons.Rounded.Close, "Cancel") }
             SingleLineLabel("Transition", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton({ save(value) }, enabled = !same) { Text("Save", fontWeight = FontWeight.Bold) }
+            IconButton({ save(null) }) { Icon(Icons.Rounded.Restore, "Reset to playlist default") }
+            TextButton({ save(value) }, enabled = !same && !checking) { Text("Save", fontWeight = FontWeight.Bold) }
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -124,60 +142,120 @@ internal fun PairEditor(
                 same -> "Repeated recordings play without a crossfade."
                 paused -> "Mix is paused by your power settings."
                 from.duration <= 0L -> "Preview needs the first song’s duration."
-                duration == 0L -> "No overlap"
-                else -> "%.1f s overlap · Preview starts 4 s before the mix".format(duration / 1000.0)
+                else -> null
             }
-            Text(message, color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (message != null) Text(message, color = Muted, style = MaterialTheme.typography.bodySmall)
             if (!same) {
-                ChoiceStrip("Preset", recipes.keys.toList(), recipes.entries.firstOrNull { it.value == value }?.key ?: "Custom",
-                    onSelect = { update(recipes.getValue(it)) })
-                val units = listOf("Auto", "Off", "Seconds", "Bars")
-                val unit = when {
-                    value.useBars -> "Bars"
-                    value.seconds == 0 -> "Off"
-                    value.seconds > 0 -> "Seconds"
-                    else -> "Auto"
-                }
-                ChoiceStrip("Overlap", units, unit, onSelect = {
-                    update(when (it) {
-                        "Bars" -> value.copy(bars = 4, seconds = -1)
-                        "Seconds" -> value.copy(bars = 0, seconds = (duration / 1000).toInt().coerceIn(1,12))
-                        "Off" -> value.copy(bars = 0, seconds = 0)
-                        else -> value.copy(bars = 0, seconds = -1)
-                    })
-                })
-                if (value.useBars) {
-                    MixSlider("Bars", value.bars, 1, 8) { update(value.copy(bars = it)) }
-                    MixSlider("Tempo · BPM (4/4)", value.bpm, 60, 200) { update(value.copy(bpm = it)) }
-                } else if (value.seconds > 0) {
-                    MixSlider("Overlap · seconds", value.seconds, 1, 12) { update(value.copy(seconds = it)) }
-                }
-                if (duration > 0L) {
-                    MixSlider("Fade timing · %", value.midpoint, 10, 90) { update(value.copy(midpoint = it)) }
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val wide = maxWidth >= 350.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.1f
-                        val modes = listOf("Smooth", "Early", "Late")
-                        val fields: @Composable (Modifier) -> Unit = { modifier ->
-                            Box(modifier) { OptionMenu("Volume", modes[value.shape.ordinal], modes) {
-                                update(value.copy(shape = FadeShape.entries[modes.indexOf(it)]))
-                            } }
-                            Box(modifier) { OptionMenu("Bass EQ", value.bass.label, BassMode.entries.map { it.label }) { label ->
-                                update(value.copy(bass = BassMode.entries.first { it.label == label }))
-                            } }
-                            Box(modifier) { OptionMenu("Effects", value.filter.label, MixFilter.entries.map { it.label }) { label ->
-                                update(value.copy(filter = MixFilter.entries.first { it.label == label }))
-                            } }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clip(CircleShape).clickable(enabled = !checking) { toggle("Timing") }
+                        .heightIn(min = 48.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val label = when {
+                            duration == 0L -> "Off"
+                            value.useBars -> if (value.bars == 1) "1 bar" else "${value.bars} bars"
+                            value.seconds < 0 -> "Auto · %.1f s".format(duration / 1000.0)
+                            else -> "%.1f s".format(duration / 1000.0)
                         }
-                        if (wide) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { fields(Modifier.weight(1f)) }
-                        else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { fields(Modifier.fillMaxWidth()) }
+                        Column(Modifier.weight(1f, fill = false)) {
+                            Text(label, fontWeight = FontWeight.SemiBold)
+                            if (value.matched) Text("%d BPM · %+.1f%%".format(value.bpm, (value.tempoRatio - 1f) * 100f),
+                                style = MaterialTheme.typography.labelSmall, color = Muted)
+                        }
+                        Icon(if (detail == "Timing") Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, "Overlap and timing")
+                    }
+                    FilterChip(value.matched, {
+                        unmatched = false
+                        if (value.matched) update(value.copy(tempoRatio = 0f, beatShiftMs = 0))
+                        else {
+                            if (playing) preview(value)
+                            checking = true
+                        }
+                    }, enabled = !checking && !paused, leadingIcon = {
+                        Icon(Icons.Rounded.GraphicEq, null, Modifier.size(16.dp))
+                    }, label = { Text(if (checking) "Checking…" else if (value.matched) "Matched" else "Match beats") })
+                }
+                if (unmatched) Text("No compatible beats found. Use downloads or analyse streams in Aura Flow first.",
+                    color = Muted, style = MaterialTheme.typography.bodySmall)
+                if (value.matched && duration != value.durationMs(0, 0))
+                    Text("Short track. Reduce the bars or offset to sync.", color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                if (detail == "Timing" && !checking) {
+                    val units = listOf("Auto", "Off", "Seconds", "Bars")
+                    val unit = when {
+                        value.useBars -> "Bars"
+                        value.seconds == 0 -> "Off"
+                        value.seconds > 0 -> "Seconds"
+                        else -> "Auto"
+                    }
+                    ChoiceStrip("Overlap", units, unit, onSelect = {
+                        val free = value.copy(tempoRatio = 0f, beatShiftMs = 0)
+                        update(when (it) {
+                            "Bars" -> if (value.useBars) value else free.copy(bars = 4, seconds = -1)
+                            "Seconds" -> free.copy(bars = 0, seconds = (duration / 1000).toInt().coerceIn(1,12))
+                            "Off" -> free.copy(bars = 0, seconds = 0)
+                            else -> free.copy(bars = 0, seconds = -1)
+                        })
+                    })
+                    if (value.useBars) {
+                        if (value.matched) {
+                            val maxBars = (1..8).lastOrNull {
+                                val candidate = value.copy(bars = it)
+                                candidate.durationMs(from.duration, to.duration) == candidate.durationMs(0, 0)
+                            } ?: 1
+                            if (maxBars > 1) MixSlider("Bars", value.bars, 1, maxBars) { update(value.copy(bars = it)) }
+                            MixSlider("Beat offset · ms", value.beatShiftMs, -450, 450) { update(value.copy(beatShiftMs = it)) }
+                        } else {
+                            MixSlider("Bars", value.bars, 1, 8) { update(value.copy(bars = it)) }
+                            MixSlider("Tempo · BPM (4/4)", value.bpm, 60, 200) { update(value.copy(bpm = it)) }
+                        }
+                    } else if (value.seconds > 0) {
+                        MixSlider("Overlap · seconds", value.seconds, 1, 12) { update(value.copy(seconds = it)) }
                     }
                 }
-                Text("Preview pauses playback and keeps your queue. Save to keep this transition.", style = MaterialTheme.typography.bodySmall, color = Muted)
+                if (duration > 0L) {
+                    val modes = listOf("Smooth", "Early", "Late")
+                    val fields = listOf("Volume" to modes[value.shape.ordinal],
+                        "Bass EQ" to value.bass.label.removeSuffix(" bass"), "Effects" to value.filter.label)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(LocalContentColor.current.copy(.065f))) {
+                        for ((name, setting) in fields) {
+                            val open = detail == name
+                            Column(Modifier.weight(1f).background(if (open) MaterialTheme.colorScheme.primary.copy(.14f)
+                                else Color.Transparent).clickable(enabled = !checking) { toggle(name) }
+                                .padding(horizontal = 3.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(name, style = MaterialTheme.typography.labelSmall, color = Muted)
+                                Text(setting, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    if (!checking) when (detail) {
+                        "Volume" -> {
+                            ChoiceStrip("Volume", modes, modes[value.shape.ordinal], onSelect = {
+                                update(value.copy(shape = FadeShape.entries[modes.indexOf(it)]))
+                            })
+                            MixSlider("Fade timing · %", value.midpoint, 10, 90) { update(value.copy(midpoint = it)) }
+                        }
+                        "Bass EQ" -> ChoiceStrip("Bass EQ", BassMode.entries.map { it.label }, value.bass.label,
+                            onSelect = { label -> update(value.copy(bass = BassMode.entries.first { it.label == label })) })
+                        "Effects" -> ChoiceStrip("Effects", MixFilter.entries.map { it.label }, value.filter.label,
+                            onSelect = { label -> update(value.copy(filter = MixFilter.entries.first { it.label == label })) })
+                    }
+                }
+                if (!checking) ChoiceStrip("Preset", recipes.keys.toList(),
+                    recipes.entries.firstOrNull { it.value == value }?.key ?: "Custom",
+                    onSelect = {
+                        unmatched = false
+                        detail = null
+                        update(value.withRecipe(recipes.getValue(it)))
+                    })
             }
-            TextButton({ save(null) }) { Text("Reset to playlist default") }
         }
     }
 }
+
+// A preset changes the sound without undoing a detected beat grid or a manual nudge.
+internal fun MixTransition.withRecipe(recipe: MixTransition): MixTransition =
+    if (!matched) recipe else copy(shape = recipe.shape, filter = recipe.filter,
+        bass = recipe.bass, midpoint = recipe.midpoint)
 
 @Composable
 private fun MixSlider(label: String, value: Int, min: Int, max: Int, change: (Int) -> Unit) {
@@ -199,7 +277,12 @@ private fun MixTimeline(value: MixTransition, duration: Long, peaks: Pair<FloatA
         val span = if (duration == 0L) .001f else (duration.toFloat() / (duration + 2 * PREVIEW_MARGIN_MS))
         val left = (1f - span) * .5f
         drawRect(Color.White.copy(.05f), Offset(w * left, 0f), androidx.compose.ui.geometry.Size(w * span, h))
-        for (i in 0..8) drawLine(Color.White.copy(.12f), Offset(i * w / 8, 0f), Offset(i * w / 8, h))
+        if (value.useBars) {
+            for (i in 0..value.bars * 4) {
+                val x = w * (left + span * i / (value.bars * 4))
+                drawLine(Color.White.copy(if (i % 4 == 0) .32f else .11f), Offset(x, 0f), Offset(x, h))
+            }
+        } else for (i in 0..8) drawLine(Color.White.copy(.12f), Offset(i * w / 8, 0f), Offset(i * w / 8, h))
         progress?.let {
             val x = w * it.coerceIn(0f, 1f)
             drawLine(Color.White, Offset(x, 0f), Offset(x, h), 1.dp.toPx())
@@ -232,13 +315,12 @@ private fun MixTimeline(value: MixTransition, duration: Long, peaks: Pair<FloatA
 @Composable
 internal fun SpotifyPlaylistActions(
     enabled: Boolean, mix: PlaylistMix, paused: Boolean, play: () -> Unit, shuffle: () -> Unit,
-    add: () -> Unit, preview: () -> Unit, toggle: () -> Unit, edit: () -> Unit,
-    download: (() -> Unit)? = null, canMix: Boolean = true,
+    add: () -> Unit, toggle: () -> Unit, edit: () -> Unit,
+    download: (() -> Unit)? = null, canMix: Boolean = true, flow: () -> Unit = {},
 ) {
     val accent = spotifyAccent()
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         download?.let { IconButton(it) { Icon(Icons.Rounded.DownloadForOffline, "Download playlist") } }
-        if (enabled) IconButton(preview) { Icon(Icons.Rounded.Headphones, "Preview mix") }
         Spacer(Modifier.weight(1f))
         IconButton(shuffle, enabled = enabled) { Icon(Icons.Rounded.Shuffle, "Shuffle") }
         FilledIconButton(play, Modifier.size(54.dp), enabled = enabled,
@@ -246,13 +328,12 @@ internal fun SpotifyPlaylistActions(
             Icon(Icons.Rounded.PlayArrow, "Play", Modifier.size(32.dp))
         }
     }
-    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         AssistChip(add, { Text("Add") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) }, shape = CircleShape)
         if (canMix) {
+            FlowButton(flow)
             MixToggle(mix.enabled, toggle)
-            if (mix.enabled) AssistChip(edit, { Text("Edit mix") }, shape = CircleShape,
-                leadingIcon = { Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)) })
+            if (mix.enabled) IconButton(edit) { Icon(Icons.Rounded.Tune, "Edit mix") }
         }
     }
     if (canMix && mix.enabled && paused) Text("Mix is paused by your power settings.", color = Muted)

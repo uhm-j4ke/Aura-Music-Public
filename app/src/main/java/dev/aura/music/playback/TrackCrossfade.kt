@@ -39,12 +39,14 @@ internal class TrackCrossfade(
 ) : Player.Listener {
     private class Overlap(val from: String, val to: String, val output: ExoPlayer, val originalGain: Float) {
         var started = false
+        var sync = false
         var handoffAt = 0L
         var rampAt = 0L
         var expectedSeek = false
     }
 
     private var settings: Map<String, String> = emptyMap()
+    private var flow: FlowLink? = null
     private var mixSource: String? = null
     private var playlistMix = PlaylistMix()
     private var globalMs = 0L
@@ -63,7 +65,9 @@ internal class TrackCrossfade(
     private fun refreshMix() {
         val disabled = mixingSuspended(settings)
         val global = crossfadeSeconds(settings) * 1000L
-        val id = player.currentMediaItem?.mediaMetadata?.extras?.getString(MIX_PLAYLIST)
+        val extras = player.currentMediaItem?.mediaMetadata?.extras
+        flow = FlowLink.read(extras?.getString(FLOW_LINK))
+        val id = extras?.getString(MIX_PLAYLIST)
         val raw = id?.let { settings[playlistMixKey(it)] }
         if (raw == mixSource && global == globalMs && suspended == disabled) return
         suspended = disabled
@@ -77,11 +81,14 @@ internal class TrackCrossfade(
     }
 
     private fun transition(from: MediaItem, to: MediaItem?): MixTransition? {
-        if (!playlistMix.enabled || to == null) return null
+        if (to == null || (flow == null && !playlistMix.enabled)) return null
         val a = from.mediaMetadata.extras ?: return null
         val b = to.mediaMetadata.extras ?: return null
         if (a.getString(MIX_PLAYLIST) != b.getString(MIX_PLAYLIST)) return null
-        return playlistMix.transition(a.getString(MIX_ENTRY) ?: return null, b.getString(MIX_ENTRY) ?: return null)
+        val next = b.getString(MIX_ENTRY) ?: return null
+        // Dragging another item into a pair must not reuse its original tempo or fade.
+        flow?.let { link -> return link.value.takeIf { link.next == next } }
+        return playlistMix.transition(a.getString(MIX_ENTRY) ?: return null, next)
     }
 
     override fun onEvents(player: Player, events: Player.Events) {
@@ -113,6 +120,7 @@ internal class TrackCrossfade(
             return
         }
         active.handoffAt = SystemClock.elapsedRealtime()
+        if (active.output.playbackParameters.speed != 1f) active.output.setPlaybackSpeed(1f)
         player.volume = 0f
         active.output.volume = active.originalGain
         scope.launch {
@@ -130,12 +138,12 @@ internal class TrackCrossfade(
         player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let(player::getMediaItemAt)
 
     private fun updateLoop() {
-        val needed = !suspended && (globalMs > 0 || playlistMix.enabled) && player.playWhenReady && (player.isPlaying || (overlap?.handoffAt ?: 0L) > 0)
+        val needed = !suspended && (globalMs > 0 || playlistMix.enabled || flow != null || overlap != null) && player.playWhenReady && (player.isPlaying || (overlap?.handoffAt ?: 0L) > 0)
         if (!needed) {
             loop?.cancel()
             loop = null
         } else if (loop?.isActive != true) loop = scope.launch {
-            while (isActive) delay(update())
+            while (isActive && (globalMs > 0 || playlistMix.enabled || flow != null || overlap != null)) delay(update())
         }
     }
 
@@ -152,8 +160,8 @@ internal class TrackCrossfade(
         val remaining = duration - player.currentPosition
         val mix = transition(from, to)
         val fadeMs = mix?.durationMs(duration, to?.mediaMetadata?.durationMs ?: 0L) ?: globalMs
-        val manual = mix != null && playlistMix.custom(
-            from.mediaMetadata.extras?.getString(MIX_ENTRY).orEmpty(), to?.mediaMetadata?.extras?.getString(MIX_ENTRY).orEmpty())
+        val manual = mix != null && (flow?.manual ?: playlistMix.custom(
+            from.mediaMetadata.extras?.getString(MIX_ENTRY).orEmpty(), to?.mediaMetadata?.extras?.getString(MIX_ENTRY).orEmpty()))
         if (fadeMs == 0L || to == null || !canCrossfade(from, to, manual) || player.repeatMode == Player.REPEAT_MODE_ONE ||
             player.playbackParameters.speed != 1f || duration < fadeMs * 2 ||
             (to.mediaMetadata.durationMs?.let { it in 1..(fadeMs * 2) } == true)) {
@@ -178,15 +186,28 @@ internal class TrackCrossfade(
         } else if (remaining <= fadeMs && (deck.started || deck.output.playbackState == Player.STATE_READY)) {
             if (!deck.started) {
                 deck.started = true
+                // If the deck missed its cue, keep the normal fade instead of holding
+                // two rhythms out of phase for the entire overlap.
+                deck.sync = mix?.matched == true && fadeMs - remaining <= 75L && fadeMs == mix.durationMs(0, 0)
+                if (!deck.sync && deck.output.playbackParameters.speed != 1f) deck.output.setPlaybackSpeed(1f)
                 deck.output.play()
             }
             if (deck.output.isPlaying) {
                 val progress = (deck.output.currentPosition.toFloat() / (deck.output.currentPosition + remaining).coerceAtLeast(1L))
+                if (deck.sync && mix != null) {
+                    // Media3's default Sonic processor preserves pitch. Only change the temporary deck.
+                    val speed = mix.speedAt(1f - remaining.toFloat() / fadeMs)
+                    val current = deck.output.playbackParameters.speed
+                    if (kotlin.math.abs(speed - current) > .003f || (speed == 1f && current != 1f))
+                        deck.output.setPlaybackSpeed(speed)
+                }
                 val fraction = mix?.blend(progress) ?: progress
                 deck.output.volume = deck.originalGain * crossfadeGain(fraction)
                 player.volume = deck.originalGain * crossfadeGain(1f - fraction)
             }
         }
+        if (!deck.started && mix?.matched == true && remaining > fadeMs)
+            return (remaining - fadeMs).coerceIn(5L, 35L)
         return 35
     }
 
@@ -195,6 +216,7 @@ internal class TrackCrossfade(
         val deck = Overlap(from.mediaId, to.mediaId, output, player.volume)
         overlap = deck
         output.volume = 0f
+        if (mix?.matched == true) output.setPlaybackSpeed(mix.tempoRatio)
         output.setMediaItem(to)
         output.prepare()
         return deck

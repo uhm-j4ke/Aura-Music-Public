@@ -75,7 +75,10 @@ private val portableNumbers = mapOf(
 internal fun portableLibrarySettings(values: Map<String, String>, playlistIds: Set<String> = emptySet()): Map<String, String> =
     values.filter { (key, value) ->
         when {
-            key in portableColours -> value.length == 6 && dev.aura.music.ui.parseColour(value) != null
+            key in portableColours -> value.isEmpty() || (value.length == 6 && dev.aura.music.ui.parseColour(value) != null)
+            key == dev.aura.music.ui.SAVED_COLOURS ->
+                value.length <= dev.aura.music.ui.PALETTE_LIMIT * 7 &&
+                    dev.aura.music.ui.savedColours(value).joinToString(",") == value
             key in portableBooleans -> value == "true" || value == "false"
             key in portableChoices -> value in portableChoices.getValue(key)
             key in portableNumbers -> value.toIntOrNull()?.let { it in portableNumbers.getValue(key) } == true

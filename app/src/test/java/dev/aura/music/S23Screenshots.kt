@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
@@ -87,18 +88,21 @@ class S23Screenshots {
 
     @Test fun browse() = scan(listOf("Home", "Search", "SearchHistory", "Library", "List",
         "Selection", "Local", "Downloads", "Playlist", "Artist", "Album", "Pair", "Transitions", "Bulk", "Folder", "ImportHelp",
-        "PairBars", "PairRepeat", "PlaylistEnd"))
+        "PairBars", "PairRepeat", "PlaylistEnd", "Flow", "FlowScan", "FlowStreams", "FlowPaused", "FlowPartial", "BeatMatch", "Wheel", "MoreMenu"))
     @Test fun settings() = scan(SettingsPage.entries.map { "Settings-${it.name}" })
     @Test fun playback() = scan(listOf("Player", "FullCover", "Video", "Queue", "Timer", "Lyrics") +
         (0..5).map { "Recap$it" })
     @Test fun largeText() = scan(listOf("Home", "Search", "Library", "Selection", "Local", "Playlist", "Pair",
-        "Settings-Appearance", "Settings-Dock", "Settings-Background", "Player", "PlaylistEnd"), large = true)
+        "Settings-Appearance", "Settings-Dock", "Settings-Background", "Player", "PlaylistEnd", "Flow", "FlowPartial", "FlowStreams", "Queue", "BeatMatch", "Wheel", "MoreMenu"), large = true)
 
-    private fun scan(pages: List<String>, large: Boolean = false) {
+    @Test fun compact() = scan(listOf("Playlist", "Flow", "FlowPartial", "BeatMatch", "Pair", "Queue", "Home",
+        "Library", "Search", "Settings-Home", "Wheel", "Settings-Playback", "Settings-Downloads", "Settings-Lyrics", "Selection"), compact = true)
+
+    private fun scan(pages: List<String>, large: Boolean = false, compact: Boolean = false) {
         val issues = mutableSetOf<String>()
         for (simple in listOf(false, true)) for (style in InterfaceStyle.available) for (page in pages) {
             val mode = if (simple) "Simple" else "Full"
-            val name = "${style.name}-$mode-$page" + if (large) "-large" else ""
+            val name = "${style.name}-$mode-$page" + if (large) "-large" else if (compact) "-compact" else ""
             dockTop = 0f
             lastSongBottom = Float.MAX_VALUE
             songWidth = 0f
@@ -106,8 +110,20 @@ class S23Screenshots {
             paparazzi.snapshot(name) {
                 val view = LocalView.current as RootForTest
                 val density = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(
-                    density.density, if (large) 1.5f else 1f)) {
+                val config = android.content.res.Configuration(LocalConfiguration.current).apply {
+                    if (compact) {
+                        screenWidthDp = 320
+                        screenHeightDp = 686
+                        smallestScreenWidthDp = 320
+                        densityDpi = 360
+                    }
+                    fontScale = if (large) 1.5f else if (compact) 1.25f else 1f
+                }
+                CompositionLocalProvider(
+                    LocalConfiguration provides config,
+                    LocalDensity provides androidx.compose.ui.unit.Density(
+                        if (compact) 2.25f else density.density, config.fontScale),
+                ) {
                     Box(Modifier.fillMaxSize().drawWithContent {
                         drawContent()
                         inspect(view.semanticsOwner.unmergedRootSemanticsNode, size.width) { issues += "$name $it" }
@@ -199,6 +215,50 @@ class S23Screenshots {
                             }, playlists, {}, { _, _, _ -> })
                         }
                         page == "ImportHelp" -> Column(Modifier.padding(20.dp)) { SpotifyLinkHelp() }
+                        page.startsWith("Flow") -> Surface {
+                            val audio = songs.mapIndexed { index, t ->
+                                val beat = BeatGrid(118 + index, 125)
+                                t.id to FlowFeatures(beat, beat, index, 20 + index * 7)
+                            }.toMap()
+                            val features = when (page) {
+                                "FlowPartial" -> audio.filterKeys { it == "id-1" || it == "id-2" }
+                                "FlowStreams" -> emptyMap()
+                                else -> audio
+                            }
+                            val plan = planFlow(songs.map { it.id to it }, features, mix)
+                            FlowPanel(if (page == "FlowScan") null else plan,
+                                if (page == "FlowPaused") "Turn off Skip crossfade in Low energy usage to play Aura Flow." else null,
+                                true, 5, songs.size, song.title, songs.size - features.size, false, null,
+                                {}, {}, {}, {}, {})
+                        }
+                        page == "MoreMenu" -> {
+                            val fill = auraMenuSurface()
+                            val ink = auraMenuInk()
+                            assertTrue("Menu lost the dock colour", fill == dock.background && ink == fill.readableInk())
+                            CompositionLocalProvider(LocalDockColours provides DockColours()) {
+                                if (custom != null) assertTrue("Menu lost the browsing colour", auraMenuSurface() == custom)
+                            }
+                            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                                Surface(shape = auraMenuShape(), color = fill, contentColor = ink, border = auraMenuBorder()) {
+                                    Column {
+                                        AuraMenuItem({ Text("Queue playlist") }, {})
+                                        AuraMenuItem({ Text("Playlist sampler") }, {})
+                                        AuraMenuItem({ Text("Download playlist") }, {})
+                                    }
+                                }
+                                Spacer(Modifier.weight(1f))
+                                FloatingPlaybackDock(song, true, 92000, song.duration, "Library",
+                                    look.withBackground(dock.background), false, {}, {}, {}, {})
+                            }
+                        }
+                        page == "Wheel" -> Surface(Modifier.padding(12.dp).fillMaxWidth()) {
+                            ColourControls("Dock buttons", "873AE8", listOf("873AE8", "1A153B", "6FF7CE"), {}, {}, {})
+                        }
+                        page == "BeatMatch" -> Surface {
+                            val sample = FloatArray(180) { (it * 37 % 79 + 20) / 100f }
+                            PairEditor(song, songs[1], MixTransition(bars = 4, bpm = 124, tempoRatio = .96f, beatShiftMs = -57),
+                                false, {}, {}, {}, sample to sample.reversedArray())
+                        }
                         page == "PairBars" -> Surface {
                             val sample = FloatArray(180) { (it * 37 % 79 + 20) / 100f }
                             PairEditor(song, songs[1], MixTransition(bars = 4, bpm = 132, bass = BassMode.Early,
@@ -286,10 +346,9 @@ class S23Screenshots {
                     CollectionViewport(scroll, topPadding = 0.dp) {
                         item {
                             EntityHero("Late Night Drive", "11 songs", song.artwork)
-                            if (spotify) SpotifyPlaylistActions(true, mix, false, {}, {}, {}, {}, {}, {}, download = {})
+                            if (spotify) SpotifyPlaylistActions(true, mix, false, {}, {}, {}, {}, {}, download = {})
                             else {
-                                CollectionActions(onPlay = {}, onShuffle = {},
-                                    onPreview = if (playlist && !LocalSimpleInterface.current) ({}) else null)
+                                CollectionActions(onPlay = {}, onShuffle = {})
                                 if (playlist) controls.Header()
                             }
                         }
@@ -343,8 +402,9 @@ class S23Screenshots {
                 }
                 SettingsPage.Downloads -> SettingsPanel {
                     SettingToggle("Download on Wi-Fi only", true) {}
-                    SmartDownloadControls(prefs, SmartDownloadStatus(enabled = true, usedBytes = 83000000), {}, {})
+                    SmartDownloadControls(prefs + ("smartDownloads" to "true"), SmartDownloadStatus(enabled = true, usedBytes = 83000000), {}, {})
                     SettingToggle("Offline-only library", false) {}
+                    DownloadOptions(prefs) { _, _ -> }
                 }
                 SettingsPage.LowEnergy -> LowEnergySettings(prefs) { _, _ -> }
                 SettingsPage.Analytics -> AnalyticsOverview(summary, 7, "History", {}, {}, {}, week, {},
@@ -362,38 +422,50 @@ class S23Screenshots {
         val look = playerPresetLook(cover, layout, full, light, controls.classicShroud)
         val state = PlayerViewState(song, true, position = 92000, duration = song.duration, liked = true,
             currentLyric = "The sky holds on to the light", nextLyric = "A quiet moment in the night")
-        PlayerInterface(controls, look.foreground) {
-            Box(Modifier.fillMaxSize().background(look.background)) {
-                when (page) {
-                    "Queue" -> Box(Modifier.padding(16.dp)) {
-                        UpcomingQueuePanel(QueueEntry("current", song), songs.drop(1).map { QueueEntry(it.id, it) },
-                            false, 0, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, infinite = true, onInfinite = {})
-                    }
-                    "Timer" -> SleepTimerPanel(15) {}
-                    "Video" -> {
-                        Box(Modifier.fillMaxSize().padding(top = musicVideoHeaderHeight)) {
-                            PlayerMainScreen(state, look, PlayerActions(), motion = false, showHeader = false,
-                                video = { PortraitVideoFrame(true, {}) {
-                                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(cover.accents)))
-                                } })
+        MaterialTheme(
+            colorScheme = when (layout) {
+                PlayerLayout.Ember -> emberColorScheme(look)
+                PlayerLayout.Spotify -> spotifyColorScheme(look)
+                else -> MaterialTheme.colorScheme
+            },
+            typography = if (layout.usesUniqueLayout || layout == PlayerLayout.Spotify)
+                uniqueTypography() else MaterialTheme.typography,
+        ) {
+            PlayerInterface(controls, look.foreground) {
+                Box(Modifier.fillMaxSize().background(look.background)) {
+                    when (page) {
+                        "Queue" -> Box(Modifier.padding(16.dp)) {
+                            UpcomingQueuePanel(QueueEntry("current", song), songs.drop(1).map { QueueEntry(it.id, it) },
+                                false, 0, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, infinite = true, onInfinite = {},
+                                priorityIds = if (layout == PlayerLayout.Ember || layout == PlayerLayout.Spotify)
+                                    songs.drop(1).take(2).map { it.id }.toSet() else emptySet())
                         }
-                        MusicVideoPlayerHeader(true, {}, {}, {}, {})
-                    }
-                    "Lyrics" -> Column(Modifier.fillMaxSize().padding(16.dp)) {
-                        PlayerMetadata(state, PlayerActions())
-                        val lines = LyricsParser.parse("[00:12.00]The sky holds on to the light\n" +
-                            "[00:16.00]A quiet moment in the night\n[00:22.00]The last bus takes us home")
-                        AdaptiveLyricsLayout(
-                            lyrics = { modifier -> Box(modifier) {
-                                LyricsPanel(lines, 17000, "LRCLIB", look.foreground, true, false)
-                            } },
-                            timing = { LyricTimingControls(0, look.foreground, {}, {}, {}) },
-                            controls = { TransportRow(state, PlayerActions()) },
-                        )
-                    }
-                    else -> {
-                        if (full) ArtworkBackdrop(look, false, artwork = song.artwork, fullScreenCover = true)
-                        PlayerMainScreen(state, look, PlayerActions(), motion = false, fullScreenCover = full)
+                        "Timer" -> SleepTimerPanel(15) {}
+                        "Video" -> {
+                            Box(Modifier.fillMaxSize().padding(top = musicVideoHeaderHeight)) {
+                                PlayerMainScreen(state, look, PlayerActions(), motion = false, showHeader = false,
+                                    video = { PortraitVideoFrame(true, {}) {
+                                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(cover.accents)))
+                                    } })
+                            }
+                            MusicVideoPlayerHeader(true, {}, {}, {}, {})
+                        }
+                        "Lyrics" -> Column(Modifier.fillMaxSize().padding(16.dp)) {
+                            PlayerMetadata(state, PlayerActions())
+                            val lines = LyricsParser.parse("[00:12.00]The sky holds on to the light\n" +
+                                "[00:16.00]A quiet moment in the night\n[00:22.00]The last bus takes us home")
+                            AdaptiveLyricsLayout(
+                                lyrics = { modifier -> Box(modifier) {
+                                    LyricsPanel(lines, 17000, "LRCLIB", look.foreground, true, false)
+                                } },
+                                timing = { LyricTimingControls(0, look.foreground, {}, {}, {}) },
+                                controls = { TransportRow(state, PlayerActions()) },
+                            )
+                        }
+                        else -> {
+                            if (full) ArtworkBackdrop(look, false, artwork = song.artwork, fullScreenCover = true)
+                            PlayerMainScreen(state, look, PlayerActions(), motion = false, fullScreenCover = full)
+                        }
                     }
                 }
             }

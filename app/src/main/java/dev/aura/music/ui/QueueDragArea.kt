@@ -92,7 +92,7 @@ internal fun QueueDragArea(
             awaitEachGesture {
                 val down =
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                if (down.position.x < size.width - edge) return@awaitEachGesture
+                if (latest.size < 2 || down.position.x < size.width - edge) return@awaitEachGesture
                 val hit =
                     listState.layoutInfo.visibleItemsInfo.firstOrNull {
                         down.position.y >= it.offset &&

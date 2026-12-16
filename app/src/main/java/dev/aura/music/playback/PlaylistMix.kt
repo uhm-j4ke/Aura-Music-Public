@@ -39,6 +39,8 @@ internal data class MixTransition(
     val midpoint: Int = 50,
     val bars: Int = 0,
     val bpm: Int = 120,
+    val tempoRatio: Float = 0f,
+    val beatShiftMs: Int = 0,
 ) {
     fun blend(progress: Float): Float {
         val x = progress.coerceIn(0f, 1f)
@@ -53,6 +55,12 @@ internal data class MixTransition(
     }
 
     val useBars get() = bars in 1..8 && bpm in 60..200
+    val matched get() = useBars && tempoRatio in .92f..1.08f
+    fun speedAt(progress: Float): Float {
+        if (!matched) return 1f
+        val t = ((progress - .74f) / .26f).coerceIn(0f, 1f)
+        return tempoRatio + (1f - tempoRatio) * t * t * (3f - 2f * t)
+    }
     val hasEffects get() = bass != BassMode.Flat || filter != MixFilter.Off
 
     fun durationMs(outgoing: Long, incoming: Long): Long {
@@ -63,7 +71,8 @@ internal data class MixTransition(
             else -> minOf(outgoing, incoming)
         }
         // Leave room for both the incoming and outgoing transitions on short tracks.
-        val desired = if (useBars) bars * 240000L / bpm else if (seconds in 1..12) seconds * 1000L
+        val desired = if (useBars) bars * 240000L / bpm +
+            (if (matched) beatShiftMs.coerceIn(-450, 450) else 0) else if (seconds in 1..12) seconds * 1000L
             else ((shortest ?: 120_000L) / 24).coerceIn(2_000L, 8_000L)
         return minOf(desired, (shortest ?: Long.MAX_VALUE) / 3).takeIf { it >= 1000 } ?: 0L
     }

@@ -362,7 +362,9 @@ internal fun QueuedNextIcon() {
 
 @Composable
 internal fun EntityHero(title: String, subtitle: String, art: String?) {
-    if (LocalClassicInterface.current || LocalSimpleInterface.current) {
+    val window = LocalConfiguration.current
+    val compact = window.screenWidthDp < 360 || window.screenHeightDp < 600
+    if (LocalClassicInterface.current || LocalSimpleInterface.current || compact) {
         MinimalEntityHeader(title, subtitle, art)
         return
     }

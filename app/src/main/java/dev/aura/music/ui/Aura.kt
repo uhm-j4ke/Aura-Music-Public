@@ -42,8 +42,9 @@ private data class TrackOptions(val track: Track, val entry: Entry? = null)
 
 @Composable
 fun Aura(vm: MainViewModel) {
-    val prefs by vm.settings.collectAsStateWithLifecycle()
-    val ultraPower by vm.graph.ultraLowPower.collectAsStateWithLifecycle()
+    val snapshot by vm.graph.loadedPreferences.collectAsStateWithLifecycle()
+    val prefs = snapshot.orEmpty()
+    val ultraPower = snapshot?.let(::ultraLowPowerEnabled)
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(vm, lifecycle) {
         val observer = LifecycleEventObserver { _, _ -> vm.setUiActive(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
@@ -320,7 +321,7 @@ fun Aura(vm: MainViewModel) {
                 Box(Modifier.fillMaxSize()) {
                 BrowsingDockLayout(
                     frostLook = interfaceLook.takeIf { dock.background == null },
-                    liveFrost = motion.artwork && liveDockBlurSupported(),
+                    liveFrost = motion.dockFrost && liveDockBlurSupported(),
                     vibrantFrost = prefs[VIBRANT_DOCK_BLUR] == "true",
                     backdrop = {
                         AppBackgroundSurface(interfaceLook, backgroundMode, vm.current?.artwork, motion.artwork, solidBlack)
@@ -481,10 +482,7 @@ fun Aura(vm: MainViewModel) {
                 },
             )
         trackOptions?.let { (t, entry) ->
-            ModalBottomSheet(
-                onDismissRequest = { trackOptions = null }, shape = auraMenuShape(sheet = true),
-                containerColor = auraMenuSurface(), contentColor = auraMenuInk(),
-            ) {
+            TrackActionSheet({ trackOptions = null }) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Artwork(t.artwork, 56.dp)
@@ -547,10 +545,7 @@ fun Aura(vm: MainViewModel) {
             }
         }
         addTrack?.let { t ->
-            ModalBottomSheet(
-                onDismissRequest = { addTrack = null },
-                containerColor = MaterialTheme.colorScheme.surface,
-            ) {
+            TrackActionSheet({ addTrack = null }) {
                 Column(Modifier.fillMaxWidth().heightIn(max = 550.dp).padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Add to playlist", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)

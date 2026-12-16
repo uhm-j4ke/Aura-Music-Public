@@ -579,6 +579,8 @@ internal fun PlaylistScreen(
                 AuraPopup(playlistMenu, onDismissRequest = { playlistMenu = false }) {
                     if (songs.isNotEmpty()) AuraMenuItem(text = { Text("Queue playlist") },
                         onClick = { playlistMenu = false; songs.forEach { vm.enqueue(it) } })
+                    if (songs.isNotEmpty()) AuraMenuItem(text = { Text("Playlist sampler") },
+                        onClick = { playlistMenu = false; showMix = true })
                     val missing = remember(songs, offline) { missingDownloads(songs, offline) }
                     if (!spotify && missing.isNotEmpty()) AuraMenuItem(text = { Text("Download playlist") },
                         onClick = { playlistMenu = false; vm.downloadAll(missing) })
@@ -631,12 +633,11 @@ internal fun PlaylistScreen(
                 if (spotify) {
                     val missing = remember(songs, offline) { missingDownloads(songs, offline) }
                     SpotifyPlaylistActions(songs.isNotEmpty(), controls.mix, controls.paused,
-                        play, shuffle, { searchSongs = true }, { showMix = true }, controls.toggle, controls.defaults,
+                        play, shuffle, { searchSongs = true }, controls.toggle, controls.defaults,
                         download = if (missing.isEmpty()) null else ({ vm.downloadAll(missing) }),
-                        canMix = playable.size > 1)
+                        canMix = playable.size > 1, flow = controls.flow)
                 } else {
-                    CollectionActions(songs.isNotEmpty(), play, shuffle,
-                        onPreview = if (songs.isNotEmpty() && !LocalSimpleInterface.current) ({ showMix = true }) else null)
+                    CollectionActions(songs.isNotEmpty(), play, shuffle)
                     if (playable.size > 1) controls.Header()
                 }
                 val downloadSummary = remember(songs, offline) {
@@ -677,7 +678,7 @@ internal fun PlaylistScreen(
                 item {
                     Empty(
                         "Your playlist starts here",
-                        "Tap + above to search for songs and add them here.",
+                        "Use Add to search for songs.",
                     )
                 }
             items(shown, key = { it.id }) { entry ->

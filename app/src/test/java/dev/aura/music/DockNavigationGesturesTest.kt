@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import dev.aura.music.ui.UniqueNavigation
+import dev.aura.music.ui.LocalDockColours
+import dev.aura.music.ui.DockColours
 import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,7 +41,9 @@ class DockNavigationGesturesTest {
 
     @Test fun nearestTabFollowsRtlWithReducedMotion() = verifyGestures(LayoutDirection.Rtl, motion = false)
 
-    private fun verifyGestures(direction: LayoutDirection, motion: Boolean) {
+    @Test fun darkDockWithWhiteSelection() = verifyGestures(LayoutDirection.Ltr, motion = true, custom = true)
+
+    private fun verifyGestures(direction: LayoutDirection, motion: Boolean, custom: Boolean = false) {
         var bounds = Rect.Zero
         var downTime = 0L
         var checked = false
@@ -56,7 +60,8 @@ class DockNavigationGesturesTest {
             val hold = LocalViewConfiguration.current.longPressTimeoutMillis + 150
             var selected by remember { mutableStateOf("Home") }
             MaterialTheme {
-                CompositionLocalProvider(LocalContentColor provides Color.White, LocalLayoutDirection provides direction) {
+                CompositionLocalProvider(LocalContentColor provides Color.White, LocalLayoutDirection provides direction,
+                    LocalDockColours provides if (custom) DockColours(Color(0xFF161D20), Color.White) else DockColours()) {
                     Box(Modifier.fillMaxSize().background(Color(0xFF161D20)), contentAlignment = Alignment.BottomCenter) {
                         UniqueNavigation(
                             selected, { destination -> visited += destination; selected = destination },
@@ -102,7 +107,7 @@ class DockNavigationGesturesTest {
                 checked = true
             }
         }
-        paparazzi.gif(view, name = if (motion) "113-dock-drag" else "114-dock-drag-rtl", start = 0, end = 5000, fps = 10)
+        paparazzi.gif(view, name = if (custom) "173-dock-drag-custom" else if (motion) "113-dock-drag" else "114-dock-drag-rtl", start = 0, end = 5000, fps = 10)
         assertTrue("Completed all dock gestures", checked)
     }
 }

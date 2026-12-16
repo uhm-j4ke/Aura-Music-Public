@@ -14,11 +14,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import dev.aura.music.QueueEntry
+
+/** Duration of queued recordings, excluding the track already playing. Never report a partial total. */
+internal fun queueSummary(rows: List<QueueEntry>): String? {
+    if (rows.isEmpty()) return null
+    val count = if (rows.size == 1) "1 song" else "${rows.size} songs"
+    var total = 0L
+    for (entry in rows) {
+        val length = entry.track.duration
+        if (length <= 0 || length > Long.MAX_VALUE - total) return count
+        total += length
+    }
+    return "$count · ${listeningDuration(total)}"
+}
 
 @Composable
 internal fun UpcomingQueuePanel(
@@ -64,7 +78,7 @@ internal fun UpcomingQueuePanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(if (ember) "Up Next" else "Queue", Modifier.weight(1f), fontFamily = family,
+            Text("Queue", Modifier.weight(1f).semantics { heading() }, fontFamily = family,
                 fontSize = if (pulse) 33.sp else 29.sp, fontWeight = if (classic) FontWeight.Normal else FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             PlayerControlButton(Icons.Rounded.Shuffle, if (shuffle) "Turn shuffle off" else "Shuffle queue", onShuffle,
@@ -95,6 +109,10 @@ internal fun UpcomingQueuePanel(
         message?.let { Text(it, color = ink.copy(.82f), fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp)) }
         SongEntrances("up-next", isScrolling = { listState.isScrollInProgress || dragActive }) {
             QueueDragArea(upcoming, listState, onPlace, { dragActive = it }, Modifier.weight(1f).fillMaxWidth()) { displayed, draggedId ->
+                val hasManual = (spotify || ember) && displayed.firstOrNull()?.id in priorityIds
+                val normalStart = if (hasManual) displayed.indexOfFirst { it.id !in priorityIds } else -1
+                val firstGroup = if (normalStart > 0) displayed.subList(0, normalStart) else displayed
+                val selection = if (normalStart > 0) displayed.subList(normalStart, displayed.size) else emptyList()
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -107,28 +125,28 @@ internal fun UpcomingQueuePanel(
                             QueueTrack(entry, Modifier.fillMaxWidth(), pulse, family, accent, marked = true)
                         }
                     }
-                    val hasManual = (spotify || ember) && displayed.firstOrNull()?.id in priorityIds
                     item(key = "upcoming-heading") {
                         QueueSectionTitle(when {
                             repeat == 1 -> "After repeat"
                             hasManual -> "Play next"
                             else -> "Up next"
-                        }, family)
+                        }, family, remember(firstGroup) { queueSummary(firstGroup) })
                         if (displayed.isEmpty()) Text("Your queue is empty.", color = ink.copy(.68f),
                             modifier = Modifier.padding(vertical = 12.dp))
                     }
-                    val normalStart = if (hasManual) displayed.indexOfFirst { it.id !in priorityIds } else -1
                     fun LazyListScope.trackRows(rows: List<QueueEntry>) {
                         items(rows, key = { entry -> entry.id }) { entry ->
                             var menu by remember { mutableStateOf(false) }
-                        val move = if (motion) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier
+                            val canMoveUp = entry.id != displayed.first().id
+                            val canMoveDown = entry.id != displayed.last().id
+                            val move = if (motion) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier
                             val placement = Modifier.fillMaxWidth().then(move).alpha(if (draggedId == entry.id) 0f else 1f)
                             val copy = onPriorityCopy?.let { add -> { if (!dragActive) add(entry) } }
                             val row = Modifier.semantics {
                                 customActions = listOfNotNull(
                                     copy?.let { CustomAccessibilityAction("Add a copy to Play next") { it(); true } },
-                                    CustomAccessibilityAction("Move up") { onMove(entry.id, -1); true },
-                                    CustomAccessibilityAction("Move down") { onMove(entry.id, 1); true },
+                                    if (canMoveUp) CustomAccessibilityAction("Move up") { onMove(entry.id, -1); true } else null,
+                                    if (canMoveDown) CustomAccessibilityAction("Move down") { onMove(entry.id, 1); true } else null,
                                     CustomAccessibilityAction("Remove from queue") { onRemove(entry.id, true); true },
                                 )
                             }
@@ -139,17 +157,22 @@ internal fun UpcomingQueuePanel(
                                         PlayerControlButton(Icons.Rounded.MoreHoriz, "Queue actions for ${entry.track.title}", { menu = true },
                                             PlayerGesture.Menu, iconSize = 20.dp, tone = if (pulse) ink.copy(.07f) else Color.Transparent)
                                         AuraPopup(menu, onDismissRequest = { menu = false }) {
-                                            AuraMenuItem(text = { Text("Play next") },
-                                                onClick = { onMove(entry.id, -upcoming.indexOf(entry)); menu = false })
+                                            if (canMoveUp) AuraMenuItem(text = { Text("Play next") }, onClick = {
+                                                val index = upcoming.indexOfFirst { it.id == entry.id }
+                                                if (index > 0) onMove(entry.id, -index)
+                                                menu = false
+                                            })
                                             if (copy != null) AuraMenuItem(text = { Text("Add a copy to Play next") },
                                                 onClick = { menu = false; copy() })
-                                            AuraMenuItem(text = { Text("Move up") }, onClick = { onMove(entry.id, -1); menu = false })
-                                            AuraMenuItem(text = { Text("Move down") }, onClick = { onMove(entry.id, 1); menu = false })
+                                            if (canMoveUp) AuraMenuItem(text = { Text("Move up") }, onClick = { onMove(entry.id, -1); menu = false })
+                                            if (canMoveDown) AuraMenuItem(text = { Text("Move down") }, onClick = { onMove(entry.id, 1); menu = false })
                                             AuraMenuItem(text = { Text("Remove") }, onClick = { onRemove(entry.id, true); menu = false })
                                         }
                                     }
-                                    Spacer(Modifier.width(4.dp))
-                                    Icon(Icons.Rounded.DragHandle, "Drag to reorder", Modifier.size(48.dp).padding(13.dp), tint = ink.copy(.63f))
+                                    if (displayed.size > 1) {
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(Icons.Rounded.DragHandle, "Drag to reorder", Modifier.size(48.dp).padding(13.dp), tint = ink.copy(.63f))
+                                    }
                                 }
                             }
                             QueueSwipeRow(entry.id, copy, motion, modifier = placement,
@@ -158,11 +181,13 @@ internal fun UpcomingQueuePanel(
                             if (classic) HorizontalDivider(color = ink.copy(.09f))
                         }
                     }
-                    if (normalStart > 0) {
-                        trackRows(displayed.subList(0, normalStart))
-                        item(key = "selection-heading") { QueueSectionTitle("From your selection", family) }
-                        trackRows(displayed.subList(normalStart, displayed.size))
-                    } else trackRows(displayed)
+                    trackRows(firstGroup)
+                    if (selection.isNotEmpty()) {
+                        item(key = "selection-heading") {
+                            QueueSectionTitle("From your selection", family, remember(selection) { queueSummary(selection) })
+                        }
+                        trackRows(selection)
+                    }
                 }
             }
         }
@@ -177,9 +202,15 @@ internal fun UpcomingQueuePanel(
 }
 
 @Composable
-private fun QueueSectionTitle(label: String, family: FontFamily?) {
-    Text(label, Modifier.padding(top = 14.dp, bottom = 6.dp), fontFamily = family,
-        fontWeight = if (family == null) FontWeight.Bold else FontWeight.Normal, fontSize = 18.sp)
+private fun QueueSectionTitle(label: String, family: FontFamily?, summary: String? = null) {
+    FlowRow(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, Modifier.align(Alignment.CenterVertically).padding(end = 8.dp).semantics { heading() }, fontFamily = family,
+            fontWeight = if (family == null) FontWeight.Bold else FontWeight.Normal, fontSize = 18.sp)
+        if (summary != null) {
+            Text(summary, Modifier.align(Alignment.CenterVertically), fontFamily = family,
+                color = LocalContentColor.current.copy(.75f), style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 @Composable

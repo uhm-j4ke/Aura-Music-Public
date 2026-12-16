@@ -203,8 +203,9 @@ private fun MiniPlayerRow(track:Track,playing:Boolean,position:Long,duration:Lon
 @Composable
 private fun ClassicMiniControl(icon: ImageVector, label: String, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
+    val ink = LocalContentColor.current
     IconButton(onClick, Modifier.size(48.dp).expressivePressMotion(interaction), interactionSource = interaction) {
-        Icon(icon, label, Modifier.size(25.dp))
+        Icon(icon, label, Modifier.size(25.dp), tint = ink)
     }
 }
 
@@ -219,11 +220,23 @@ private fun DockNavigation(selected:String,motion:Boolean,onNavigate:(String)->U
     val expressivePalette = LocalExpressiveInterface.current
     val classic = LocalClassicInterface.current
     val ember = LocalEmberInterface.current
-    val custom = LocalDockColours.current.button
-    val accent = if (LocalDockColours.current.background != null) ink else homeActionInk()
+    val dock = LocalDockColours.current
+    val accent = if (dock.background != null) ink else homeActionInk()
+    val indicator = dock.button ?: when {
+        expressivePalette -> expressiveAccent()
+        classic || ember -> accent.copy(.20f)
+        else -> ink.copy(.10f)
+    }
+    val selectedInk = when {
+        dock.background != null -> indicator.compositeOver(dock.background).readableInk()
+        dock.button != null -> dock.button.readableInk()
+        expressivePalette -> Color.Black
+        classic || ember -> accent
+        else -> ink
+    }
     DockNavigationBar(
         selected, motion, onNavigate, frame.padding(horizontal = 12.dp, vertical = 8.dp),
-        indicatorColor = custom ?: if (expressivePalette) expressiveAccent() else if (classic || ember) accent.copy(.20f) else ink.copy(.10f),
+        indicatorColor = indicator,
         indicatorRadius = if (expressive) 25.dp else 16.dp,
         selectedIconScale = 1.08f,
     ) { name, highlighted, motionModifier ->
@@ -233,12 +246,7 @@ private fun DockNavigation(selected:String,motion:Boolean,onNavigate:(String)->U
             else -> Icons.Rounded.LibraryMusic
         }
         Icon(icon, null, Modifier.size(31.dp).then(motionModifier),
-            tint = when {
-                highlighted && custom != null -> custom.readableInk()
-                highlighted && expressivePalette -> Color.Black
-                highlighted && (classic || ember) -> accent
-                else -> ink.copy(alpha = if (highlighted) 1f else .65f)
-            })
+            tint = if (highlighted) selectedInk else if (dock.background != null) ink else ink.copy(.65f))
     }
 }
 

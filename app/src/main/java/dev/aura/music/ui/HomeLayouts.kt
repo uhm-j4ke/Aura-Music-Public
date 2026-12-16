@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -61,11 +62,12 @@ internal fun HomeCoverShelf(
     entrance: ListEntrance? = null,
     firstSlot: Int = 0,
 ) {
+    val cover = 128.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         itemsIndexed(items, key = { _, entry -> "${entry.kind}:${entry.id}" }) { index, entry ->
-            Column(Modifier.width(128.dp).scrollEntrance(entry.id).listEntrance(entrance, firstSlot + index)
+            Column(Modifier.width(cover).scrollEntrance(entry.id).listEntrance(entrance, firstSlot + index)
                 .clip(RoundedCornerShape(rounded)).styledClickable { onOpen(entry) }) {
-                Artwork(entry.artwork, 128.dp, radius = rounded)
+                Artwork(entry.artwork, cover, radius = rounded)
                 HomeCardText(entry.title, entry.subtitle, Modifier.padding(top = 7.dp, bottom = 4.dp), song = entry.kind == "Songs")
             }
         }
@@ -85,7 +87,9 @@ internal fun SpotifyHomeShortcuts(
     }
     val ink = LocalContentColor.current
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        val columns = if (maxWidth >= 264.dp) 2 else 1
+        // Leave enough space for both the artist and title beside the fixed-size cover.
+        val minCard = 68.dp + 96.dp * LocalDensity.current.fontScale
+        val columns = if (maxWidth >= minCard * 2 + 8.dp) 2 else 1
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             shortcuts.chunked(columns).forEachIndexed { rowIndex, group ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -170,8 +174,11 @@ internal fun PulseHomeMix(
 ) {
     val ink = LocalContentColor.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val headingSize = if (maxWidth >= 340.dp) 72.sp else 53.sp
-        val buttonSize = if (maxWidth >= 340.dp) 96.dp else 72.dp
+        val scale = LocalDensity.current.fontScale
+        val wide = maxWidth >= 340.dp && maxWidth / scale >= 246.dp
+        val headingSize = if (wide) 72.sp else 53.sp
+        val buttonSize = if (wide) 96.dp else 72.dp
+        val singleColumn = maxWidth / scale < 300.dp
         val mosaicHeight = minOf(maxWidth * .75f, 310.dp)
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -192,7 +199,16 @@ internal fun PulseHomeMix(
                     val index = queue.indexOfFirst { it.id == track.id }
                     if (index >= 0) play(queue.drop(index) + queue.take(index))
                 }
-                Row(Modifier.fillMaxWidth().height(mosaicHeight).padding(top = 4.dp),
+                if (singleColumn) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        tracks.forEachIndexed { index, track ->
+                            PulsePictureCard(track, Modifier.fillMaxWidth().height(76.dp * scale.coerceIn(1f, 1.4f))
+                                .scrollEntrance(track.id).listEntrance(entrance, index), RoundedCornerShape(20.dp),
+                                when (index) { 0 -> PulseCoral; 1 -> PulsePeriwinkle; else -> PulsePeach },
+                                { playTrack(track) }, null)
+                        }
+                    }
+                } else Row(Modifier.fillMaxWidth().height(mosaicHeight).padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val first = tracks.first()
                     PulsePictureCard(first, Modifier.weight(1.55f).fillMaxHeight().scrollEntrance(first.id).listEntrance(entrance, 0), PulseArtBloom,
@@ -215,10 +231,21 @@ internal fun PulseHomeMix(
 internal fun PulseRecentCards(
     recent: List<Track>, play: (Track) -> Unit, menu: (Track) -> Unit, entrance: ListEntrance? = null,
 ) {
-    Row(Modifier.fillMaxWidth().height(83.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        recent.forEachIndexed { index, track ->
-            PulsePictureCard(track, Modifier.weight(1f).fillMaxHeight().scrollEntrance(track.id).listEntrance(entrance, index), RoundedCornerShape(16.dp),
-                if (index == 0) PulseCoral else PulseCitron, { play(track) }, { menu(track) }, tinted = true)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val columns = if (maxWidth / scale >= 300.dp) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            recent.chunked(columns).forEachIndexed { row, group ->
+                Row(Modifier.fillMaxWidth().height(83.dp * scale.coerceAtMost(1.4f)),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    group.forEachIndexed { column, track ->
+                        val index = row * columns + column
+                        PulsePictureCard(track, Modifier.weight(1f).fillMaxHeight().scrollEntrance(track.id).listEntrance(entrance, index),
+                            RoundedCornerShape(16.dp), if (index == 0) PulseCoral else PulseCitron,
+                            { play(track) }, { menu(track) }, tinted = true)
+                    }
+                }
+            }
         }
     }
 }
@@ -238,8 +265,12 @@ private fun PulsePictureCard(
         if (hasArt) {
             Artwork(track.artwork, maxOf(maxWidth, maxHeight), Modifier.matchParentSize(), radius = 0.dp)
             if (tinted) Box(Modifier.matchParentSize().background(tone.copy(.73f)))
-            else Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                0f to Color.Transparent, .48f to Color.Transparent, 1f to Color(0xE60C0611))))
+            else {
+                // Keep both lines readable on pale covers, including the short, wide cards at large font sizes.
+                val titleStart = if (maxWidth > maxHeight * 2) .28f else .54f
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to Color.Transparent, titleStart to Color.Black.copy(.62f), 1f to Color(0xE60C0611))))
+            }
         }
         val inset = if (shape == PulseArtBloom) maxWidth * .24f else 12.dp
         val baseline = if (shape == PulseArtBloom) maxHeight * .18f else 10.dp

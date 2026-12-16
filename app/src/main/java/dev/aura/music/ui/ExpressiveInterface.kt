@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -92,8 +93,8 @@ internal fun CollectionActions(
         BrowseButton("Shuffle", onShuffle, weight, style = BrowseButtonStyle.Tonal, enabled = enabled,
             icon = Icons.Rounded.Shuffle.takeIf { showIcons }, compact = compact)
         onPreview?.let {
-            BrowseButton(if (compact) "Preview" else "Preview mix", it,
-                weight.semantics { contentDescription = "Preview mix" }, style = BrowseButtonStyle.Outlined,
+            BrowseButton("Sampler", it,
+                weight.semantics { contentDescription = "Playlist sampler" }, style = BrowseButtonStyle.Outlined,
                 enabled = enabled, compact = true)
         }
         trailing()
@@ -125,21 +126,20 @@ internal fun SearchHeader(
         }
     }
     BrowseSearchField(query, if (onDevice) "Search on this device" else "Search music", onQuery)
-    val catalogueFilters = listOf("Blend", "Songs", "Albums", "Artists", "Playlists")
-    val filters = when {
-        !includeDeviceSearch -> catalogueFilters
-        pulse -> catalogueFilters + ON_DEVICE_SEARCH
-        else -> listOf("Blend", ON_DEVICE_SEARCH) + catalogueFilters.drop(1)
-    }
+    // "Blend" is the catalogue key for mixed search results. Keep it out of music-mixing controls.
+    val filters = listOfNotNull("All", ON_DEVICE_SEARCH.takeIf { includeDeviceSearch }, "Songs", "Albums", "Artists", "Playlists")
+    val selected = if (filter == "Blend") "All" else filter
+    val choose: (String) -> Unit = { onFilter(if (it == "All") "Blend" else it) }
     if (LocalSimpleInterface.current) {
-        Box(Modifier.padding(vertical = 8.dp)) { ActionSelector("Search in", filter, filters, onFilter) }
-    } else BrowseFilters(filters, filter, onFilter)
+        Box(Modifier.padding(vertical = 8.dp)) { ActionSelector("Search in", selected, filters, choose) }
+    } else BrowseFilters(filters, selected, choose)
 }
 
 @Composable
 internal fun SearchSectionHeading(kind:String,onAll:()->Unit) {
     Row(Modifier.fillMaxWidth().padding(top=18.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
-        SingleLineLabel(kind, Modifier.weight(1f), fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        BrowseButton("See all", onAll, style = BrowseButtonStyle.Text)
+        SingleLineLabel(kind, Modifier.weight(1f).semantics { heading() }, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        BrowseButton("See all", onAll, Modifier.semantics { contentDescription = "See all ${kind.lowercase()}" },
+            style = BrowseButtonStyle.Text)
     }
 }

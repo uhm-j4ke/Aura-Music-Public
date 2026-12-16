@@ -68,7 +68,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val playlists = dao.playlists().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val entries = dao.entries().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val settings =
-        graph.preferences.values.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+        graph.loadedPreferences.filterNotNull().stateIn(viewModelScope, SharingStarted.Eagerly, graph.loadedPreferences.value.orEmpty())
     val downloads = graph.offline.states
     val notices = MutableSharedFlow<Notice>(extraBufferCapacity = 20)
     internal val followedReleases = dev.aura.music.home.FollowedReleaseCatalogue(graph.provider)
@@ -686,9 +686,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             playlistId = playlistId, playlistEntries = rows.map { it.first }, positionMs = positionMs)
     }
 
+    internal fun playFlow(plan: dev.aura.music.playback.FlowPlan) {
+        playQueue(plan.rows.map { it.track }, 0, alreadySaved = true,
+            playlistId = "flow:${UUID.randomUUID()}", playlistEntries = plan.rows.map { it.entry },
+            flow = plan.rows.map { it.link?.encode() })
+    }
+
     internal fun playQueue(
         list: List<Track>, startIndex: Int, alreadySaved: Boolean = false,
         playlistId: String? = null, playlistEntries: List<String>? = null, positionMs: Long = 0L,
+        flow: List<String?>? = null,
     ) {
         if (startIndex !in list.indices) return
         val selection = ++selectionRevision
@@ -697,9 +704,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (selection != selectionRevision) return@task
             val p = controller ?: error("Player is connecting. Please try again.")
             queueRevision++
+            if (flow != null) {
+                p.shuffleModeEnabled = false
+                if (p.repeatMode == Player.REPEAT_MODE_ONE) p.repeatMode = Player.REPEAT_MODE_OFF
+            }
             p.setMediaItems(
                 list.mapIndexed { index, track ->
-                    track.mediaItem(playlistId = playlistId, playlistEntry = playlistEntries?.get(index))
+                    track.mediaItem(playlistId = playlistId, playlistEntry = playlistEntries?.get(index), flow = flow?.get(index))
                 },
                 startIndex,
                 positionMs,

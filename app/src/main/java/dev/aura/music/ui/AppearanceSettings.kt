@@ -262,14 +262,21 @@ private fun InterfacePreview(style: InterfaceStyle, track: Track, prefs: Map<Str
     val recent = remember(track) { listOf(track, Track("appearance-secondary", "Another track", "Artist")) }
     val theme = remember(look, style) {
         when (style) {
+            InterfaceStyle.Pulse -> pulseColorScheme(look)
             InterfaceStyle.Spotify -> spotifyColorScheme(look)
             InterfaceStyle.Ember -> emberColorScheme(look)
             else -> browsingColorScheme(look)
         }
     }
-    MaterialTheme(colorScheme = theme, typography = if (unique) uniqueTypography() else classicBrowsingTypography(Typography())) {
+    val typography = when {
+        unique -> uniqueTypography()
+        ember -> Typography()
+        else -> classicBrowsingTypography(Typography())
+    }
+    MaterialTheme(colorScheme = theme, typography = typography) {
         CompositionLocalProvider(
             LocalContentColor provides look.foreground,
+            LocalNeutralSettingsControls provides false,
             LocalClassicInterface provides (style == InterfaceStyle.Classic),
             LocalExpressiveInterface provides (style != InterfaceStyle.Classic && !ember),
             LocalUniqueInterface provides unique,

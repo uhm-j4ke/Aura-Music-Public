@@ -30,9 +30,9 @@ private fun durationLabel(seconds: Int) = when (seconds) {
 
 internal class MixControls(
     val mix: PlaylistMix, val paused: Boolean, val toggle: () -> Unit,
-    val defaults: () -> Unit, val open: (Int) -> Unit,
+    val defaults: () -> Unit, val open: (Int) -> Unit, val flow: () -> Unit = {},
 ) {
-    @Composable fun Header() = MixHeader(mix, paused, toggle, defaults)
+    @Composable fun Header() = MixHeader(mix, paused, toggle, defaults, flow)
 
     @Composable fun Link(songs: List<Pair<String, Track>>, index: Int) {
         if (!mix.enabled || index !in 0 until songs.lastIndex) return
@@ -52,6 +52,8 @@ internal fun rememberMixControls(vm: MainViewModel, playlist: String, songs: Lis
     val prefs by vm.settings.collectAsStateWithLifecycle()
     val key = playlistMixKey(playlist)
     val mix = remember(prefs[key]) { PlaylistMix.read(prefs[key]) }
+    var flowOpen by rememberSaveable(playlist) { mutableStateOf(false) }
+    if (flowOpen) FlowSheet(vm, songs, mix, prefs) { flowOpen = false }
     var defaults by rememberSaveable(playlist) { mutableStateOf(false) }
     var fromId by rememberSaveable(playlist) { mutableStateOf<String?>(null) }
     var toId by rememberSaveable(playlist) { mutableStateOf<String?>(null) }
@@ -103,7 +105,12 @@ internal fun rememberMixControls(vm: MainViewModel, playlist: String, songs: Lis
                 update { it.edit(a, b, value) }
                 close()
             }, preview = { draft -> preview = if (preview == null) draft else null },
-                close = close, peaks = peaks, playing = preview != null, progress = progress)
+                close = close, peaks = peaks, playing = preview != null, progress = progress,
+                detect = {
+                    val left = FlowRow(a, from, vm.graph.flowFeatures(from, online = false))
+                    val right = FlowRow(b, to, vm.graph.flowFeatures(to, online = false))
+                    flowTransition(left, right).takeIf { it.matched }
+                })
         } else {
             TransitionEditor(songs, mix, paused, onSave = { vm.set(key, it.encode()) }, onClose = close) { i, ms ->
                 vm.playPlaylist(playlist, songs, i, ms)
@@ -111,10 +118,10 @@ internal fun rememberMixControls(vm: MainViewModel, playlist: String, songs: Lis
             }
         }
     }
-    return MixControls(mix, paused, { update { it.copy(enabled = !it.enabled) } }, { defaults = true }) { i ->
+    return MixControls(mix, paused, { update { it.copy(enabled = !it.enabled) } }, { defaults = true }, { i ->
         fromId = songs[i].first
         toId = songs[i+1].first
-    }
+    }, { flowOpen = true })
 }
 
 @Composable
@@ -130,7 +137,7 @@ internal fun TransitionEditor(
                 Text("Mix transitions", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = onClose) { Text("Done") }
             }
-            Text("Auto sets the overlap from the shorter song’s length. Tap Mix between songs for detailed editing. Album tracks stay gapless unless you customise that pair.",
+            Text("Tap Mix between songs to edit a transition.",
                 style = MaterialTheme.typography.bodySmall, color = Muted)
             Text("Playlist default", Modifier.padding(top = 18.dp), style = MaterialTheme.typography.titleMedium)
             TransitionOptions(mix.default) { onSave(mix.copy(default = it)) }
@@ -188,7 +195,7 @@ private fun TransitionOptions(value: MixTransition, update: (MixTransition) -> U
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val labels = durations.map(::durationLabel)
         Box(Modifier.weight(1f)) {
-            OptionMenu("Overlap", if (value.useBars) value.shortName() else durationLabel(value.seconds), labels) { update(value.copy(seconds = durations[labels.indexOf(it)], bars = 0)) }
+            OptionMenu("Overlap", if (value.useBars) value.shortName() else durationLabel(value.seconds), labels) { update(value.copy(seconds = durations[labels.indexOf(it)], bars = 0, tempoRatio = 0f, beatShiftMs = 0)) }
         }
         if (value.useBars || value.seconds != 0) Box(Modifier.weight(1f)) {
             OptionMenu("Fade", value.shape.label, FadeShape.entries.map { it.label }) { label ->

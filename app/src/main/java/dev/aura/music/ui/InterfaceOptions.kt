@@ -40,7 +40,7 @@ internal fun PlayerLook.withBackground(colour: Color?) =
 
 private val colourNames = mapOf(BROWSE_COLOUR to "App background", DOCK_COLOUR to "Dock background",
     BUTTON_COLOUR to "Dock buttons")
-private val swatches = listOf("141418", "FFFFFF", "343341", "FF876F", "FFCA64", "55E6A5", "74C1FF", "BB99FF", "FF92BB")
+internal val swatches = listOf("141418", "FFFFFF", "343341", "FF876F", "FFCA64", "55E6A5", "74C1FF", "BB99FF", "FF92BB")
 
 @Composable
 internal fun ColourPanel(prefs: Map<String, String>, set: (Map<String, String>) -> Unit) {
@@ -63,44 +63,32 @@ internal fun ColourPanel(prefs: Map<String, String>, set: (Map<String, String>) 
         }
     }
     editing?.let { key ->
-        var hex by rememberSaveable(key) { mutableStateOf(prefs[key].orEmpty().ifBlank { "846BDA" }) }
-        val colour = parseColour(hex)
-        AlertDialog(onDismissRequest = { editing = null }, title = { Text(colourNames.getValue(key)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val fill = colour ?: MaterialTheme.colorScheme.surface
-                    Box(Modifier.fillMaxWidth().background(fill, RoundedCornerShape(16.dp)).height(68.dp),
-                        contentAlignment = Alignment.Center) {
-                        Text("Aura", color = fill.readableInk(), style = MaterialTheme.typography.titleLarge)
-                    }
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        for (swatch in swatches) {
-                            val tone = requireNotNull(parseColour(swatch))
-                            IconButton({ hex = swatch }) {
-                                Box(Modifier.size(36.dp).background(tone, CircleShape)
-                                    .border(1.dp, LocalContentColor.current.copy(.2f), CircleShape),
-                                    contentAlignment = Alignment.Center) {
-                                    Icon(if (tone == colour) Icons.Rounded.Check else Icons.Rounded.Circle,
-                                        "#$swatch", tint = if (tone == colour) tone.readableInk() else Color.Transparent)
-                                }
-                            }
-                        }
-                    }
-                    OutlinedTextField(hex, { hex = it.removePrefix("#").take(6).uppercase() },
-                        singleLine = true, label = { Text("Hex colour") }, prefix = { Text("#") },
-                        isError = colour == null, modifier = Modifier.fillMaxWidth())
-                    TextButton({ set(mapOf(key to "")); editing = null }) { Text("Use automatic colour") }
-                }
-            }, confirmButton = {
-                TextButton({ set(if (key == BROWSE_COLOUR) mapOf(key to hex, SOLID_BLACK_BACKGROUND to "false")
-                    else mapOf(key to hex)); editing = null }, enabled = colour != null) { Text("Apply") }
-            }, dismissButton = { TextButton({ editing = null }) { Text("Cancel") } })
+        ColourEditor(
+            title = colourNames.getValue(key), initial = prefs[key], saved = savedColours(prefs[SAVED_COLOURS]),
+            savePalette = { set(mapOf(SAVED_COLOURS to it.joinToString(","))) },
+            apply = { value ->
+                val choices = if (key == BROWSE_COLOUR && value.isNotEmpty())
+                    mapOf(key to value, SOLID_BLACK_BACKGROUND to "false") else mapOf(key to value)
+                set(choices)
+                editing = null
+            },
+            close = { editing = null },
+        )
     }
+}
+
+internal fun Color.needsDockOutline(background: Color): Boolean {
+    val a = luminance() + .05f
+    val b = background.luminance() + .05f
+    return maxOf(a, b) < 3f * minOf(a, b)
 }
 
 @Composable
 internal fun DockPlayButton(colour: Color, playing: Boolean, onClick: () -> Unit) {
-    FilledIconButton(onClick, Modifier.size(48.dp), colors = IconButtonDefaults.filledIconButtonColors(
+    val fill = LocalDockColours.current.background
+    val edge = if (fill != null && colour.needsDockOutline(fill))
+        Modifier.border(1.5.dp, fill.readableInk().copy(alpha = .8f), CircleShape) else Modifier
+    FilledIconButton(onClick, Modifier.size(48.dp).then(edge), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(
         containerColor = colour, contentColor = colour.readableInk())) {
         Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play")
     }

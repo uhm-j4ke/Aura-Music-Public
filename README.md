@@ -16,13 +16,21 @@ Choose **Classic**, **Pulse**, **Spotify** or **Ember** separately for browsing 
 ## Features
 
 - **Playback** — Queue songs, play next, shuffle, repeat, crossfade or set a sleep timer. Control playback over Bluetooth or from the lock screen.
-- **Playlist Mix** — Turn on Mix in a saved playlist. Tap Mix between two tracks to preview and save a transition. Choose the overlap in seconds or bars, adjust the fade and bass timing, and add a high-pass or low-pass filter. Same-album songs play through naturally unless you edit the pair.
+- **Aura Flow** — Open a saved or smart playlist and tap Aura Flow. Review the queue, preview the blends, then tap Play Flow. Turn off Arrange by sound to keep the original order. Your saved playlist stays intact.
+- **Beat matching** — Flow estimates tempo, key and energy on your device. Compatible tracks line up on the beat and gently return to normal speed. Use Match beats between two songs in Mix to fine-tune and save a transition.
+- **Playlist Mix** — Turn on Mix in a saved playlist. Tap Mix between two tracks to preview and save a transition. Tap the duration below the waveform to adjust seconds, bars or beat offset. Open Volume, Bass EQ or Effects for more control. The playlist sampler is in the playlist menu. Same-album songs play through naturally unless you edit the pair.
 - **Appearance** — Pick separate colours for the app background, dock and dock buttons. Turn on Simple interface for fewer controls, or enable Stagger on scroll in Dock and motion.
 - **Downloads** — Open a song’s menu and choose Remove download to free space while keeping likes and playlists.
 - **Music videos and lyrics** — Switch to the official music video when available. Follow synced lyrics and adjust timing for each song.
 - **Library** — Import playlists, back up playlists and likes, and search local or downloaded music offline.
 - **Discovery** — Open Artist mixes on Home for favourites and related tracks. Save a mix as a playlist, follow artists and see your listening trends in weekly recaps.
 - **Power controls** — Fine-tune streaming, effects, downloads and discovery in Low energy usage. Ultra low power switches to a downloads-only library.
+
+### How Flow works
+
+Flow checks local audio and downloads when you open it. For online songs, choose **Analyse streams** on an unmetered connection with Data Saver off. Flow reads short samples and caches the measurements on your device for up to seven days. It can use up to 1.5 MiB of sampled audio per stream, plus requests to locate the audio. You can use the results so far or cancel at any time.
+
+Flow keeps manually edited pairs together. It estimates the beat at the end of one track and the start of the next. Where the beats are clear, it adjusts the incoming tempo by up to 8% while preserving pitch. Changing tempos, silence or slow loading can affect timing. Unmatched pairs use fades or natural transitions. **Skip crossfade** in Low energy usage pauses mixing.
 
 ## Install or update Aura
 

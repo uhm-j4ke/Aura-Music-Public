@@ -71,7 +71,7 @@ import dev.aura.music.data.Track
     }.clickable(onClick=onOpen).padding(start=12.dp,end=6.dp,top=10.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically) {
         Artwork(track.artwork,44.dp,artworkModifier,radius=12.dp)
         Column(Modifier.weight(1f).padding(start=10.dp,end=2.dp)) {
-            SongTitle(track.title, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold)
+            SongTitle(track.title, color = c, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold)
             Text(track.artist,fontSize=11.sp,lineHeight=14.sp,color=c.copy(.78f),maxLines=1,overflow=TextOverflow.Ellipsis)
             Canvas(Modifier.padding(top=6.dp).fillMaxWidth(.84f).height(4.dp).semantics {
                 contentDescription="Playback position";progressBarRangeInfo=ProgressBarRangeInfo(if(duration>0)(position.toFloat()/duration).coerceIn(0f,1f) else 0f,0f..1f)
@@ -80,7 +80,7 @@ import dev.aura.music.data.Track
                 if(duration>0)drawRoundRect(accent,size=androidx.compose.ui.geometry.Size(size.width*(position.toFloat()/duration).coerceIn(0f,1f),size.height),cornerRadius=androidx.compose.ui.geometry.CornerRadius(size.height/2))
             }
         }
-        IconButton(onPrevious,Modifier.size(48.dp)){Icon(Icons.Rounded.SkipPrevious,"Previous track",Modifier.size(24.dp))}
+        IconButton(onPrevious,Modifier.size(48.dp)){Icon(Icons.Rounded.SkipPrevious,"Previous track",Modifier.size(24.dp), tint=c)}
         val button = LocalDockColours.current.button
         if (button != null) DockPlayButton(button, requested, onToggle)
         else if (whitePause) {
@@ -104,7 +104,7 @@ import dev.aura.music.data.Track
             UniqueIconAction(if(requested)Icons.Rounded.Pause else Icons.Rounded.PlayArrow,if(requested)"Pause" else "Play",onToggle,
                 size=48.dp,flower=true,container=palette.plum,tint=Color.White)
         }
-        IconButton(onNext,Modifier.size(48.dp)){Icon(Icons.Rounded.SkipNext,"Next track",Modifier.size(24.dp))}
+        IconButton(onNext,Modifier.size(48.dp)){Icon(Icons.Rounded.SkipNext,"Next track",Modifier.size(24.dp), tint=c)}
     }
 }
 
@@ -115,15 +115,17 @@ internal fun UniqueNavigation(
 ) {
     val ink = LocalContentColor.current
     val custom = LocalDockColours.current.button
+    val indicator = custom ?: uniqueColors().blue
+    val selectedInk = indicator.readableInk()
     DockNavigationBar(
         selected, motion, onNavigate,
         modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        indicatorColor = custom ?: uniqueColors().blue, indicatorRadius = 24.dp,
+        indicatorColor = indicator, indicatorRadius = 24.dp,
         indicatorInset = 14.dp, indicatorHeight = 40.dp,
         tabColors = PulseDockColors.takeIf { LocalPulseInterface.current && custom == null },
     ) { name, highlighted, motionModifier ->
         val size = Modifier.size(29.dp).then(motionModifier)
-        val tint = if (highlighted) custom?.readableInk() ?: Color.Black else ink
+        val tint = if (highlighted) selectedInk else ink
         when (name) {
             "Home" -> Icon(if (highlighted) Icons.Rounded.Home else Icons.Outlined.Home, null, size, tint)
             "Search" -> Icon(Icons.Rounded.Search, null, size, tint)

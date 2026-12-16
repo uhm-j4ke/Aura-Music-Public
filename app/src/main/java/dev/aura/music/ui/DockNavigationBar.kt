@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
@@ -25,10 +26,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,7 +105,9 @@ internal fun DockNavigationBar(
         else slide.snapTo(target)
     }
 
-    Row(
+    val pill = remember { Path() }
+    val background = LocalDockColours.current.background
+    Box(
         modifier
             .selectableGroup()
             .pointerInput(rtl) {
@@ -140,7 +150,7 @@ internal fun DockNavigationBar(
                     }
                 }
             }
-            .drawBehind {
+            .drawWithContent {
                 val slot = displayedSlot().coerceIn(0f, dockTabs.lastIndex.toFloat())
                 val start = slot.toInt()
                 val end = (start + 1).coerceAtMost(dockTabs.lastIndex)
@@ -155,20 +165,27 @@ internal fun DockNavigationBar(
                 val logicalCenter = mix(cellCenter(width, start), cellCenter(width, end), progress)
                 val center = if (rtl) size.width - logicalCenter else logicalCenter
                 val corner = (indicatorRadius.toPx() + 4.dp.toPx() * stretch).coerceAtMost(minOf(pillWidth, pillHeight) / 2f)
-                drawRoundRect(
-                    if (tabColors == null) indicatorColor else lerp(tabColors[start], tabColors[end], progress),
-                    topLeft = Offset((center - pillWidth / 2f).coerceIn(0f, size.width - pillWidth),
-                        ((size.height - baseHeight) / 2f).roundToInt() - 3.dp.toPx() * stretch + 1.5.dp.toPx() * travel),
-                    size = Size(pillWidth, pillHeight),
-                    cornerRadius = CornerRadius(corner),
-                )
+                val fill = if (tabColors == null) indicatorColor else lerp(tabColors[start], tabColors[end], progress)
+                val origin = Offset((center - pillWidth / 2f).coerceIn(0f, size.width - pillWidth),
+                    ((size.height - baseHeight) / 2f).roundToInt() - 3.dp.toPx() * stretch + 1.5.dp.toPx() * travel)
+                val bounds = Size(pillWidth, pillHeight)
+                val radius = CornerRadius(corner)
+                drawRoundRect(fill, origin, bounds, radius)
+                if (background != null && fill.compositeOver(background).needsDockOutline(background)) {
+                    drawRoundRect(background.readableInk().copy(alpha = .8f), origin, bounds, radius,
+                        style = Stroke(1.5.dp.toPx()))
+                }
+                // Both rows use this exact shape, including the spring stretch and RTL offset.
+                pill.reset()
+                pill.addRoundRect(RoundRect(Rect(origin, bounds), radius))
+                drawContent()
             },
     ) {
-        dockTabs.forEachIndexed { index, name ->
-            val interaction = remember { MutableInteractionSource() }
-            val pressed by interaction.collectIsPressedAsState()
+        val interactions = remember { dockTabs.map { MutableInteractionSource() } }
+        val scales = dockTabs.mapIndexed { index, name ->
+            val pressed by interactions[index].collectIsPressedAsState()
             val highlighted = index == visualIndex
-            val scale by animateFloatAsState(
+            animateFloatAsState(
                 when {
                     !motion -> if (highlighted) selectedIconScale else 1f
                     pressed && !holding -> when (profile) {
@@ -187,14 +204,28 @@ internal fun DockNavigationBar(
                 },
                 label = "dock-icon-$name",
             )
-            Box(
-                Modifier.weight(1f).fillMaxHeight()
-                    .semantics { contentDescription = name }
-                    .selectable(selected = selected == name, role = Role.Tab, interactionSource = interaction,
-                        indication = null, onClick = { navigate(name) }),
-                contentAlignment = Alignment.Center,
-            ) {
-                icon(name, highlighted, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+        }
+
+        // Switching the whole icon at the nearest tab can briefly put white on white (or black
+        // on black). Reveal the selected tint only where the pill covers it. One row owns input.
+        for (inside in listOf(false, true)) {
+            Row(Modifier.fillMaxSize().drawWithContent {
+                clipPath(pill, if (inside) ClipOp.Intersect else ClipOp.Difference) {
+                    this@drawWithContent.drawContent()
+                }
+            }) {
+                dockTabs.forEachIndexed { index, name ->
+                    val action = if (inside) Modifier else Modifier
+                        .semantics { contentDescription = name }
+                        .selectable(selected = selected == name, role = Role.Tab, interactionSource = interactions[index],
+                            indication = null, onClick = { navigate(name) })
+                    Box(Modifier.weight(1f).fillMaxHeight().then(action), contentAlignment = Alignment.Center) {
+                        icon(name, inside, Modifier.graphicsLayer {
+                            scaleX = scales[index].value
+                            scaleY = scaleX
+                        })
+                    }
+                }
             }
         }
     }

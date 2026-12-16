@@ -30,6 +30,7 @@ internal data class AppMotion(
     val artwork: Boolean,
     val systemAnimations: Boolean,
     val batterySaver: Boolean,
+    val dockFrost: Boolean,
 )
 
 internal val LocalAppMotion = staticCompositionLocalOf<AppMotion?> { null }
@@ -45,9 +46,12 @@ internal fun appMotionPolicy(
 ): AppMotion {
     val systemAnimations = durationScale.isFinite() && durationScale > 0f
     val interactive = systemAnimations && !reducedMotion && lifecycle.isAtLeast(Lifecycle.State.STARTED)
-    val continuous = interactive && lifecycle.isAtLeast(Lifecycle.State.RESUMED) &&
-        windowFocused && !batterySaver && !lowEnergyVisuals
-    return AppMotion(interactive, continuous, continuous && !lightweightEffects, systemAnimations, batterySaver)
+    // A popup takes window focus without pausing the Activity. Stop animations,
+    // but keep the captured dock surface until the Activity actually pauses.
+    val effects = interactive && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && !batterySaver && !lowEnergyVisuals
+    val continuous = effects && windowFocused
+    return AppMotion(interactive, continuous, continuous && !lightweightEffects, systemAnimations, batterySaver,
+        dockFrost = effects && !lightweightEffects)
 }
 
 @Composable

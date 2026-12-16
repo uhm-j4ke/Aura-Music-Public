@@ -63,10 +63,10 @@ internal fun PlaylistMixPreview(vm: MainViewModel, songs: List<Track>, onClose: 
     val scroll = rememberLazyListState()
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Preview mix") },
+        title = { Text("Playlist sampler") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OptionMenu("Mix", mode.label, PlaylistPreviewMode.entries.map { it.label }) { label ->
+                OptionMenu("Choose up to 8 songs", mode.label, PlaylistPreviewMode.entries.map { it.label }) { label ->
                     modeName = PlaylistPreviewMode.entries.first { it.label == label }.name
                 }
                 if (mode == PlaylistPreviewMode.Artist && artists.isNotEmpty())
@@ -91,7 +91,7 @@ internal fun PlaylistMixPreview(vm: MainViewModel, songs: List<Track>, onClose: 
             }
         },
         confirmButton = {
-            TextButton(enabled = preview.isNotEmpty(), onClick = { vm.playQueue(preview, 0); onClose() }) { Text("Play mix") }
+            TextButton(enabled = preview.isNotEmpty(), onClick = { vm.playQueue(preview, 0); onClose() }) { Text("Play sample") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Close") } },
     )

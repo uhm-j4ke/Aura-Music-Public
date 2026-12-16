@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -165,23 +167,10 @@ internal fun SettingsScreen(
                     SettingToggle("Offline-only library", p["offlineOnly"] == "true") {
                         vm.set("offlineOnly", it.toString())
                     }
-                    AudioQualityChoice(AudioQualitySetting.Download, p, vm::set)
-                    Text("Concurrent downloads")
-                    ChoiceStrip("Concurrent downloads", listOf("1", "2", "3", "4"), p["concurrentDownloads"] ?: "2", onSelect = {
-                        vm.set("concurrentDownloads", it)
-                    })
-                    Text("Streaming cache limit (MB, applies after app restart)")
-                    ChoiceStrip("Streaming cache limit", listOf("100", "256", "512", "1024", "2048"), p["cacheLimit"] ?: "256", onSelect = {
-                        vm.set("cacheLimit", it)
-                    })
-                    Text(
-                        "Downloads keep the source quality and are stored separately from the streaming cache.",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(.8f),
-                    )
+                    DownloadOptions(p, vm::set)
                     val ds by vm.downloads.collectAsStateWithLifecycle()
                     Text(
-                        "Downloads: ${ds.sumOf {it.bytes}/1024/1024} MB • streaming cache setting: ${p["cacheLimit"] ?: "256"} MB",
+                        "${ds.sumOf {it.bytes}/1024/1024} MB downloaded · Cache limit applies after restart",
                         fontSize = 13.sp,
                         modifier = Modifier.padding(top = 12.dp),
                     )
@@ -336,25 +325,22 @@ internal fun SettingsWindow(
                     stateHolder.SaveableStateProvider(shown.name) {
                         PulseSectionButtons(shown) {
                             val scroll = rememberScrollState()
-                            Column(
-                                Modifier.fillMaxSize().verticalScroll(scroll)
-                                    .padding(start = pageInset(), end = pageInset(), bottom = 24.dp),
-                                verticalArrangement = Arrangement.spacedBy(if (appStyle == InterfaceStyle.Classic) 17.dp else 14.dp),
-                            ) {
-                                Column {
+                            val spacing = if (appStyle == InterfaceStyle.Classic) 17.dp else 14.dp
+                            Column(Modifier.fillMaxSize().padding(horizontal = pageInset())) {
+                                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     if (pulse || ember) BrowseAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
                                     else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                                    if (pulse) Text(shown.title, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 10.dp),
-                                        style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
-                                    else Text(shown.title, Modifier.padding(start = 4.dp, bottom = 10.dp),
-                                        style = if (ember) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
-                                        fontWeight = when (appStyle) {
-                                            InterfaceStyle.Ember, InterfaceStyle.Spotify -> FontWeight.ExtraBold
-                                            InterfaceStyle.Classic -> FontWeight.Bold
-                                            else -> FontWeight.Medium
-                                        })
+                                    Text(shown.title, Modifier.weight(1f).semantics { heading() },
+                                        style = if (pulse || ember) MaterialTheme.typography.headlineMedium
+                                            else MaterialTheme.typography.headlineSmall,
+                                        fontWeight = if (appStyle == InterfaceStyle.Classic) FontWeight.Bold else FontWeight.ExtraBold)
                                 }
-                                SongEntrances(shown, isScrolling = { scroll.isScrollInProgress }) { content(shown) }
+                                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(top = 4.dp, bottom = 24.dp),
+                                    verticalArrangement = Arrangement.spacedBy(spacing)) {
+                                    SongEntrances(shown, isScrolling = { scroll.isScrollInProgress }) { content(shown) }
+                                }
                             }
                         }
                     }
@@ -377,7 +363,13 @@ internal fun SettingsHub(open: (SettingsPage) -> Unit) {
         listOf(SettingsPage.Accounts, SettingsPage.Sources, SettingsPage.Management, SettingsPage.About)
             .forEachIndexed { index, entry ->
                 if (index > 0) HorizontalDivider(color = LocalContentColor.current.copy(alpha = .12f))
-                SettingsLink(entry, null, open)
+                val detail = when (entry) {
+                    SettingsPage.Accounts -> "YouTube Music and listening history"
+                    SettingsPage.Sources -> "Local music, links and backups"
+                    SettingsPage.Management -> "Battery use, engines and diagnostics"
+                    else -> null
+                }
+                SettingsLink(entry, detail, open)
             }
     }
 }
@@ -500,26 +492,58 @@ internal fun ManagementSettings(
 internal fun SmartDownloadControls(p:Map<String,String>,status:dev.aura.music.offline.SmartDownloadStatus,
     onChange:(Map<String,String>)->Unit,onClear:()->Unit) {
     SettingToggle("Smart downloads",p["smartDownloads"]=="true") {onChange(mapOf("smartDownloads" to it.toString()))}
-    Text("Automatically save supported catalogue songs you return to. Counts listens while enabled: 30 seconds, or half of a short song. Uses the Wi-Fi rule above.",fontSize=14.sp,color=Muted)
-    var count by remember(p["smartDownloadPlays"]) {mutableFloatStateOf((p["smartDownloadPlays"]?.toIntOrNull() ?: 3).coerceIn(1,10).toFloat())}
-    Text("Download after ${count.toInt()} ${if(count.toInt()==1)"listen" else "listens"}")
-    Slider(value=count,onValueChange={count=it.roundToInt().toFloat()},valueRange=1f..10f,steps=8,
-        onValueChangeFinished={onChange(mapOf("smartDownloadPlays" to count.toInt().toString()))})
-    Text("Automatic storage limit (MB)")
-    ChoiceStrip("Automatic storage limit", listOf("250","500","1024","2048"),p["smartDownloadLimit"] ?: "1024", onSelect = {
-        onChange(mapOf("smartDownloadLimit" to it))
-    })
-    Text("${status.usedBytes/1024/1024} MB saved automatically. Manual downloads and the current song are protected.",fontSize=14.sp,color=Muted)
+    Text("Save songs you play often using your download settings.", fontSize = 14.sp, color = Muted)
+    if (p["smartDownloads"] == "true") {
+        var count by remember(p["smartDownloadPlays"]) {mutableFloatStateOf((p["smartDownloadPlays"]?.toIntOrNull() ?: 3).coerceIn(1,10).toFloat())}
+        Text("Download after ${count.toInt()} ${if(count.toInt()==1)"listen" else "listens"}")
+        Slider(value=count,onValueChange={count=it.roundToInt().toFloat()},valueRange=1f..10f,steps=8,
+            onValueChangeFinished={onChange(mapOf("smartDownloadPlays" to count.toInt().toString()))})
+        SettingChoice("Automatic storage", listOf("250","500","1024","2048"),
+            p["smartDownloadLimit"] ?: "1024", { "$it MB" }) { onChange(mapOf("smartDownloadLimit" to it)) }
+    }
+    if (status.usedBytes > 0) Text("${status.usedBytes/1024/1024} MB saved automatically. Manual downloads and the current song are protected.",fontSize=14.sp,color=Muted)
     status.message?.let{Text(it,fontSize=14.sp,color=Muted)}
-    TextButton(onClick=onClear){Text("Clear automatic downloads")}
+    if (status.usedBytes > 0) TextButton(onClick=onClear){Text("Clear automatic downloads")}
+}
+
+/** Keep the current choice visible without a row of buttons for every preference. */
+@Composable
+private fun SettingChoice(label: String, options: List<String>, selected: String,
+    format: (String) -> String = { it }, change: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button) { open = true }.heightIn(min = 52.dp).padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(format(selected), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
+        }
+        AuraPopup(open, { open = false }) {
+            options.forEach { value ->
+                AuraMenuItem(text = { Text(format(value)) }, onClick = { open = false; change(value) },
+                    trailingIcon = if (value == selected) ({ Icon(Icons.Rounded.Check, "Selected") }) else null)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DownloadOptions(p: Map<String, String>, set: (String, String) -> Unit) {
+    AudioQualityChoice(AudioQualitySetting.Download, p, set)
+    SettingChoice("Concurrent downloads", listOf("1", "2", "3", "4"), p["concurrentDownloads"] ?: "2") {
+        set("concurrentDownloads", it)
+    }
+    SettingChoice("Streaming cache", listOf("100", "256", "512", "1024", "2048"), p["cacheLimit"] ?: "256",
+        { "$it MB" }) { set("cacheLimit", it) }
 }
 
 @Composable
 private fun AudioQualityChoice(setting: AudioQualitySetting, preferences: Map<String, String>, change: (String, String) -> Unit) {
-    Text(setting.label, style = MaterialTheme.typography.titleMedium)
     val selected = setting.value(preferences)
-    ChoiceStrip(setting.label, audioQualityChoices.keys.toList(), audioQualityChoices.entries.first { it.value == selected }.key,
-        onSelect = { name -> change(setting.key, audioQualityChoices.getValue(name).name) })
+    SettingChoice(setting.label, audioQualityChoices.keys.toList(), audioQualityChoices.entries.first { it.value == selected }.key) {
+        change(setting.key, audioQualityChoices.getValue(it).name)
+    }
 }
 
 @Composable
@@ -537,22 +561,16 @@ internal fun PlaybackSettings(p: Map<String, String>, set: (String, String) -> U
     AudioQualityChoice(AudioQualitySetting.Wifi, p, set)
     AudioQualityChoice(AudioQualitySetting.Mobile, p, set)
     HorizontalDivider()
-    Text("Crossfade", style = MaterialTheme.typography.titleMedium)
-    ChoiceStrip("Crossfade", crossfadeChoices.map(Int::toString), crossfadeSeconds(p).toString(),
-        onSelect = { set(CROSSFADE_SECONDS, it) }) {
-        if (it == "0") "Off" else "$it s"
-    }
+    SettingChoice("Crossfade", crossfadeChoices.map(Int::toString), crossfadeSeconds(p).toString(),
+        { if (it == "0") "Off" else "$it s" }) { set(CROSSFADE_SECONDS, it) }
     Text("Album tracks stay gapless unless you edit the transition in a playlist.", color = Muted)
 }
 
 @Composable
 internal fun LyricsSettings(p: Map<String, String>, set: (String, String) -> Unit) = SettingsPanel {
-    Text("Text size")
-    ChoiceStrip("Text size", listOf("24", "30", "34"), p["lyricSize"] ?: "30", onSelect = { set("lyricSize", it) })
-    Text("Timing offset (milliseconds)")
-    ChoiceStrip("Timing offset", listOf("-1000", "-500", "0", "500", "1000"), p["lyricOffset"] ?: "0", onSelect = {
-        set("lyricOffset", it)
-    })
+    SettingChoice("Text size", listOf("24", "30", "34"), p["lyricSize"] ?: "30") { set("lyricSize", it) }
+    SettingChoice("Timing offset", listOf("-1000", "-500", "0", "500", "1000"), p["lyricOffset"] ?: "0",
+        { "$it ms" }) { set("lyricOffset", it) }
     Text(
         "Synced lyrics from LRCLIB, with YouTube Music as a fallback. Highlighting uses only supplied timestamps; plain lyrics remain unsynchronised.",
         fontSize = 13.sp,

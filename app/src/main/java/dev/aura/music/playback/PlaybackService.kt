@@ -28,6 +28,7 @@ fun Track.mediaItem(
     entryId: String = UUID.randomUUID().toString(),
     playlistId: String? = null,
     playlistEntry: String? = null,
+    flow: String? = null,
 ): MediaItem =
     MediaItem.Builder()
         .setMediaId(entryId)
@@ -45,6 +46,7 @@ fun Track.mediaItem(
                     if (playlistId != null && playlistEntry != null) {
                         putString(MIX_PLAYLIST, playlistId)
                         putString(MIX_ENTRY, playlistEntry)
+                        if (flow != null) putString(FLOW_LINK, flow)
                     }
                 })
                 .build()
@@ -440,7 +442,7 @@ class PlaybackService : MediaSessionService() {
                             val id = q.getString("entry")
                             val track = if (savedDuration > 0 && id == savedEntry) it.copy(duration = savedDuration) else it
                             items += track.mediaItem(id, q.optString(MIX_PLAYLIST).ifEmpty { null },
-                                q.optString(MIX_ENTRY).ifEmpty { null })
+                                q.optString(MIX_ENTRY).ifEmpty { null }, q.optString(FLOW_LINK).ifEmpty { null })
                         }
                     }
                     // Room reads above suspend. A new selection can arrive while they run.
@@ -714,7 +716,8 @@ class PlaybackService : MediaSessionService() {
                     .put("entry", item.mediaId)
                     .put("track", item.mediaMetadata.extras?.getString("trackId"))
                     .put(MIX_PLAYLIST, item.mediaMetadata.extras?.getString(MIX_PLAYLIST))
-                    .put(MIX_ENTRY, item.mediaMetadata.extras?.getString(MIX_ENTRY)))
+                    .put(MIX_ENTRY, item.mediaMetadata.extras?.getString(MIX_ENTRY))
+                    .put(FLOW_LINK, item.mediaMetadata.extras?.getString(FLOW_LINK)))
             }
             checkpointQueue = entries
             checkpointQueueRevision = timelineRevision

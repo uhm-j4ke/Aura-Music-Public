@@ -23,6 +23,19 @@ class AppMotionTest {
         assertTrue(quick.durationMillis <= 100)
     }
 
+    @Test fun openingAndClosingMenusKeepsDockColourWithoutRunningAnimations() {
+        val states = listOf(true, false, true, false, true).map { focused ->
+            appMotionPolicy(State.RESUMED, 1f, false, false, false, windowFocused = focused)
+        }
+        assertTrue(states.all { it.dockFrost })
+        assertEquals(listOf(true, false, true, false, true), states.map { it.artwork })
+        assertFalse(appMotionPolicy(State.STARTED, 1f, false, false, false).dockFrost)
+        assertFalse(appMotionPolicy(State.RESUMED, 1f, true, false, false).dockFrost)
+        assertFalse(appMotionPolicy(State.RESUMED, 1f, false, false, true).dockFrost)
+        assertFalse(appMotionPolicy(State.RESUMED, 1f, false, false, false, lowEnergyVisuals = true).dockFrost)
+        assertFalse(appMotionPolicy(State.RESUMED, 0f, false, false, false).dockFrost)
+    }
+
     @Test fun coldStartEnablesInteractionsAsSoonAsTheActivityIsVisible() {
         val created = appMotionPolicy(State.CREATED, 1f, false, false, false)
         assertFalse(created.interactive)

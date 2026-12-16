@@ -1,6 +1,10 @@
 package dev.aura.music.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.widthIn
@@ -28,6 +32,9 @@ internal fun auraMenuShape(sheet: Boolean = false): RoundedCornerShape = when {
 
 @Composable
 internal fun auraMenuSurface(): Color {
+    // A menu can live outside the browsing MaterialTheme, including the song actions sheet.
+    LocalDockColours.current.background?.let { return it }
+    LocalBrowseColour.current?.let { return it }
     val surface = MaterialTheme.colorScheme.surface
     val light = surface.luminance() > .37f
     return when {
@@ -39,7 +46,33 @@ internal fun auraMenuSurface(): Color {
 }
 
 @Composable
-internal fun auraMenuInk(): Color = if (auraMenuSurface().luminance() > .37f) Color(0xff201c23) else Color(0xfffbf7fc)
+internal fun auraMenuInk(): Color {
+    val fill = auraMenuSurface()
+    if (LocalDockColours.current.background != null || LocalBrowseColour.current != null) return fill.readableInk()
+    return if (fill.luminance() > .37f) Color(0xff201c23) else Color(0xfffbf7fc)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TrackActionSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val fill = auraMenuSurface()
+    val ink = auraMenuInk()
+    val custom = LocalDockColours.current.background != null || LocalBrowseColour.current != null
+    val shape = auraMenuShape(sheet = true)
+    val scheme = MaterialTheme.colorScheme
+    val colours = if (custom) scheme.copy(
+        surface = fill, surfaceContainerLow = fill, onSurface = ink, onSurfaceVariant = ink,
+        primary = ink, onPrimary = fill, secondaryContainer = lerp(fill, ink, .14f),
+        onSecondaryContainer = ink, outline = ink.copy(.55f), outlineVariant = ink.copy(.25f),
+    ) else scheme
+    MaterialTheme(colorScheme = colours) {
+        ModalBottomSheet(onDismissRequest = onDismissRequest, shape = shape, containerColor = fill, contentColor = ink,
+            modifier = if (custom) Modifier.border(auraMenuBorder(), shape) else Modifier,
+            tonalElevation = 0.dp,
+            scrimColor = if (custom) Color.Transparent else BottomSheetDefaults.ScrimColor,
+            content = content)
+    }
+}
 
 @Composable
 internal fun auraMenuBorder() = BorderStroke(1.dp,

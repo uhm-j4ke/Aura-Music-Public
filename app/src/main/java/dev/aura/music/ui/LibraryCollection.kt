@@ -2,6 +2,8 @@
 
 package dev.aura.music.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -14,15 +16,19 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
 data class LibraryCard(
@@ -80,6 +86,20 @@ internal fun LibraryCollection(
     var sortMenu by remember { mutableStateOf(false) }
     val gutter = pageInset()
     var searching by rememberSaveable(section) { mutableStateOf(false) }
+    val searchVisible = searching || query.isNotEmpty()
+    val searchFocus = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    var focusOnOpen by remember(section) { mutableStateOf(false) }
+    fun closeSearch() {
+        focus.clearFocus()
+        focusOnOpen = false
+        searching = false
+        onQuery("")
+        state.requestScrollToItem(0)
+    }
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        BackHandler(enabled = LocalNavigationActive.current && selection == null && searchVisible, onBack = ::closeSearch)
+    }
     val gap = 12.dp
     PulseSectionButtons(section) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -97,12 +117,17 @@ internal fun LibraryCollection(
                     bottom = 20.dp + clearance + toolbarInset),
             ) {
                 item(key = "library-header") {
-                    BrowseHeader("Library") {
-                        BrowseAction(if (searching || query.isNotEmpty()) Icons.Rounded.Close else Icons.Rounded.Search,
-                            if (searching || query.isNotEmpty()) "Close search" else "Search library", {
-                                searching = !searching && query.isEmpty()
-                                if (!searching) onQuery("")
+                    BrowseHeader(if (selection == null) "Library" else section) {
+                        BrowseAction(if (searchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
+                            if (searchVisible) "Close search" else "Search library", {
+                                if (searchVisible) closeSearch() else {
+                                    searching = true
+                                    focusOnOpen = true
+                                    state.requestScrollToItem(0)
+                                }
                             })
+                        // Keep search available so the selection can span multiple queries.
+                        if (selection != null) return@BrowseHeader
                         BrowseAction(Icons.Rounded.Add, "Add to your library", onAdd, primary = true)
                         Box {
                             BrowseAction(Icons.Rounded.MoreVert, "Library options", { sortMenu = true })
@@ -115,7 +140,7 @@ internal fun LibraryCollection(
                                     onSmartPlaylists?.let { open ->
                                         AuraMenuItem(text = { Text("Smart playlists") }, onClick = { runAction(open) })
                                     }
-                                    if (selection == null) onSelect?.let { start ->
+                                    onSelect?.let { start ->
                                         AuraMenuItem(text = { Text("Select items") }, onClick = { runAction { start(null) } })
                                     }
                                     if (playlists) AuraMenuItem(text = { Text(if (grid) "List view" else "Grid view") },
@@ -135,10 +160,20 @@ internal fun LibraryCollection(
                             }
                         }
                     }
-                    if (searching || query.isNotEmpty()) {
-                        BrowseSearchField(query, if (playlists) "Search playlists" else "Search local audio", onQuery,
-                            Modifier.padding(bottom = 10.dp))
+                    if (searchVisible) {
+                        BrowseSearchField(query, if (playlists) "Search playlists" else "Search local audio", {
+                            searching = true
+                            onQuery(it)
+                            state.requestScrollToItem(0)
+                        }, Modifier.focusRequester(searchFocus).padding(bottom = 10.dp))
+                        // Restoring the header after scrolling must not open the keyboard again.
+                        if (focusOnOpen) LaunchedEffect(Unit) {
+                            searchFocus.requestFocus()
+                            focusOnOpen = false
+                        }
                     }
+                    // Switching sections would discard all selected items.
+                    if (selection != null) return@item
                     val sections = listOfNotNull("Playlists", "Local audio", "Downloads".takeIf { !simple && onDownloads != null })
                     Box(Modifier.padding(bottom = 12.dp)) {
                         ChoiceStrip("Library section", sections, section, onSelect = { label ->
@@ -262,7 +297,8 @@ private fun LibraryCardItem(
         val panel = if (pulse) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier
         Column(content.then(panel)) {
             cover()
-            LibraryCardText(card, Modifier.padding(horizontal = if (pulse) 12.dp else 2.dp, vertical = if (pulse) 10.dp else 6.dp))
+            LibraryCardText(card, Modifier.padding(horizontal = if (pulse) 12.dp else 2.dp, vertical = if (pulse) 10.dp else 6.dp),
+                grid = true)
         }
     } else {
         val panel = if (pulse) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(8.dp) else Modifier
@@ -277,7 +313,7 @@ private fun LibraryCardItem(
 }
 
 @Composable
-private fun LibraryCardText(card: LibraryCard, modifier: Modifier) {
+private fun LibraryCardText(card: LibraryCard, modifier: Modifier, grid: Boolean = false) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (card.pinned) {
@@ -285,10 +321,12 @@ private fun LibraryCardText(card: LibraryCard, modifier: Modifier) {
                     tint = if (LocalSpotifyStyle.current) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                 Spacer(Modifier.width(5.dp))
             }
-            SingleLineLabel(card.title, fontWeight = if (LocalPulseInterface.current) FontWeight.ExtraBold else FontWeight.SemiBold,
+            Text(card.title, maxLines = if (grid) 2 else 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = if (LocalPulseInterface.current) FontWeight.ExtraBold else FontWeight.SemiBold,
                 style = if (LocalSpotifyStyle.current) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)
         }
-        SingleLineLabel(card.subtitle, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(.78f))
+        val subtitle = if (grid && card.id == OFFLINE_BACKUP_ID) card.subtitle.substringBefore(" · ") else card.subtitle
+        SingleLineLabel(subtitle, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(.78f))
     }
 }
 
@@ -308,15 +346,17 @@ private fun LibrarySelectionBar(selection: LibrarySelection, modifier: Modifier)
                 .semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.labelLarge)
             selection.onPlay?.let { BrowseAction(Icons.Rounded.PlayArrow, "Play selected", it) }
-            selection.onDownload?.let { BrowseAction(Icons.Rounded.Download, "Download selected", it) }
-            if (selection.onMoveFolder == null) {
-                selection.onPin?.let { BrowseAction(Icons.Rounded.PushPin, selection.pinLabel, it) }
-            } else {
+            if (selection.onDownload != null || selection.onMoveFolder != null || selection.onPin != null) {
                 var menu by remember { mutableStateOf(false) }
                 Box {
-                    BrowseAction(Icons.Rounded.MoreVert, "Selected playlist options", { menu = true })
+                    BrowseAction(Icons.Rounded.MoreVert, "Selection options", { menu = true })
                     AuraPopup(menu, { menu = false }) {
-                        AuraMenuItem(text = { Text("Move to folder") }, onClick = { menu = false; selection.onMoveFolder() })
+                        selection.onDownload?.let { download ->
+                            AuraMenuItem(text = { Text("Download missing songs") }, onClick = { menu = false; download() })
+                        }
+                        selection.onMoveFolder?.let { move ->
+                            AuraMenuItem(text = { Text("Move to folder") }, onClick = { menu = false; move() })
+                        }
                         selection.onPin?.let { pin ->
                             AuraMenuItem(text = { Text(selection.pinLabel) }, onClick = { menu = false; pin() })
                         }

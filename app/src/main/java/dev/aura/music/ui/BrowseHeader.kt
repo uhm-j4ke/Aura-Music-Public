@@ -2,10 +2,10 @@ package dev.aura.music.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -20,10 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.aura.music.R
 
@@ -107,8 +109,12 @@ internal fun BrowseSearchField(query: String, placeholder: String, onQuery: (Str
         unique -> uniqueColors().glass
         else -> ink.copy(alpha = if (ember) .075f else .04f)
     }
+    // All browse searches already filter as the user types. The IME action reveals the results.
+    val focus = LocalFocusManager.current
     OutlinedTextField(
         query, onQuery, modifier.fillMaxWidth(), singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         placeholder = { SingleLineLabel(placeholder) },
         leadingIcon = { Icon(Icons.Rounded.Search, null) },
         trailingIcon = if (query.isEmpty()) null else {
