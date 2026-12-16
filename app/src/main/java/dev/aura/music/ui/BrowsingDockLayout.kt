@@ -36,8 +36,9 @@ internal fun BrowsingDockLayout(
     val clearance=with(LocalDensity.current){pixels.toDp()}
     val scene = if (liveFrost && frostLook != null && Build.VERSION.SDK_INT >= 31) rememberGraphicsLayer() else null
     val scenePosition = remember { mutableStateOf<DockFrostPosition?>(null) }
-    val frost = remember(frostLook, scene, vibrantFrost) {
-        frostLook?.let { DockFrostSource(it, scene, scenePosition, vibrantFrost) }
+    val liquid = scene != null && LocalGlassWindow.current != null
+    val frost = remember(frostLook, scene, vibrantFrost, liquid) {
+        frostLook?.let { DockFrostSource(it, scene, scenePosition, vibrantFrost, liquid) }
     }
     val scroll = remember(frost) {
         object : NestedScrollConnection {

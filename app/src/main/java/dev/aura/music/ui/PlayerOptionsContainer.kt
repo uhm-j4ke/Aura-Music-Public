@@ -25,19 +25,26 @@ internal fun PlayerOptionsContainer(title:String,background:Color,ink:Color,onDi
         Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
             LandscapeOptionsFrame(title,background,ink,onDismiss,content)
         }
-    } else ModalBottomSheet(onDismissRequest=onDismiss,containerColor=background,contentColor=ink,
-        shape = RoundedCornerShape(topStart = if (layout == PlayerLayout.Pulse) 32.dp else 18.dp,
-            topEnd = if (layout == PlayerLayout.Pulse) 32.dp else 18.dp),
+    } else {
+        val radius = if (layout == PlayerLayout.Pulse) 32.dp else 18.dp
+        val shape = RoundedCornerShape(topStart = radius, topEnd = radius)
+        ModalBottomSheet(onDismissRequest = onDismiss, contentColor = ink,
+        modifier = Modifier.liquidMenu(shape, radius, background, ink),
+        containerColor = if (LocalGlassWindow.current == null) background else Color.Transparent,
+        shape = shape,
         sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
-        Box(Modifier.fillMaxWidth().heightIn(max=(config.screenHeightDp*.85f).dp)) {content()}
+            Box(Modifier.fillMaxWidth().heightIn(max=(config.screenHeightDp*.85f).dp)) {content()}
+        }
     }
 }
 
 @Composable
 internal fun LandscapeOptionsFrame(title:String,background:Color,ink:Color,onDismiss:()->Unit,content:@Composable ()->Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp),contentAlignment=Alignment.Center) {
-        Surface(Modifier.width(minOf(maxWidth,680.dp)).height(maxHeight),shape=RoundedCornerShape(26.dp),
-            color=background,contentColor=ink) {
+        val shape = RoundedCornerShape(26.dp)
+        Surface(Modifier.width(minOf(maxWidth,680.dp)).height(maxHeight)
+            .liquidMenu(shape, 26.dp, background, ink), shape = shape,
+            color = if (LocalGlassWindow.current == null) background else Color.Transparent, contentColor = ink) {
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().height(44.dp).padding(start=24.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f), fontFamily = if (LocalPlayerControlsStyle.current.layout == PlayerLayout.Classic) FontFamily.Serif else null,

@@ -31,7 +31,14 @@ internal fun FloatingPlaybackDock(
     layout:DockLayout=DockLayout.Unified,onPrevious:()->Unit={},
     minimise:Boolean=false,countdownEnabled:Boolean=true,showNavigation:Boolean=true,
     onProgressVisible: ((Boolean) -> Unit)? = null,
+    dockSearch: DockSearch? = null,
 ) {
+    if (LocalLandscapeBrowse.current) {
+        LandscapeDock(track, playbackRequested, position, duration, selected, look, navigationMotion,
+            onNavigate, onOpen, onToggle, onNext, onPrevious, modifier, artworkModifier,
+            minimise, countdownEnabled, dockSearch, onProgressVisible)
+        return
+    }
     val config=LocalConfiguration.current
     val wide=config.screenWidthDp>config.screenHeightDp
     if (minimise && track != null) {
@@ -114,7 +121,7 @@ private fun DockGlass(
     val travel = if (playerSurface) LocalDockSurfaceTransition.current else Modifier
     val modifier = if (unified) Modifier else Modifier.fillMaxWidth()
     val fill = LocalDockColours.current.background
-    if (fill != null) {
+    if (fill != null && LocalDockFrost.current?.liquid != true) {
         Box(modifier) {
             Box(Modifier.matchParentSize().then(travel).shadow(shadow, shape).background(fill, shape))
             content()
@@ -163,7 +170,7 @@ private fun MiniPlayerRow(track:Track,playing:Boolean,position:Long,duration:Lon
             onVerticalDrag={change,amount->drag+=amount;change.consume()})
     }.clickable(onClick=onOpen).padding(start=16.dp,end=10.dp,top=12.dp,bottom=10.dp),
         verticalAlignment=Alignment.CenterVertically) {
-        Artwork(track.artwork,48.dp,artworkModifier,radius=if (classic) 10.dp else 14.dp)
+        Artwork(track.artwork, 48.dp, artworkModifier, shape = androidx.compose.foundation.shape.CircleShape)
         Column(Modifier.weight(1f).padding(start=14.dp,end=8.dp,bottom=4.dp)) {
             SongTitle(track.title, color = c, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 17.sp)
             Text(track.artist,color=c.copy(.78f),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=11.sp,lineHeight=14.sp)
@@ -179,6 +186,7 @@ private fun MiniPlayerRow(track:Track,playing:Boolean,position:Long,duration:Lon
         val play = if (requested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
         val playLabel = if (requested) "Pause" else "Play"
         val customButton = LocalDockColours.current.button
+            ?: if (LocalDockFrost.current?.liquid == true) MaterialTheme.colorScheme.primary else null
         if (customButton != null) {
             DockPlayButton(customButton, requested, onToggle)
             ClassicMiniControl(Icons.Rounded.SkipNext, "Next track", onNext)
@@ -210,7 +218,7 @@ private fun ClassicMiniControl(icon: ImageVector, label: String, onClick: () -> 
 }
 
 @Composable
-private fun DockNavigation(selected:String,motion:Boolean,onNavigate:(String)->Unit,modifier:Modifier,expressive:Boolean,visible:Boolean=true) {
+internal fun DockNavigation(selected:String,motion:Boolean,onNavigate:(String)->Unit,modifier:Modifier,expressive:Boolean,visible:Boolean=true) {
     val frame = modifier.height(66.dp)
     if (!visible) {
         Spacer(frame)

@@ -69,7 +69,7 @@ import dev.aura.music.data.Track
         detectVerticalDragGestures(onDragStart={drag=0f},onDragCancel={drag=0f},onDragEnd={if(drag < -threshold)open();drag=0f},
             onVerticalDrag={change,dy->drag+=dy;change.consume()})
     }.clickable(onClick=onOpen).padding(start=12.dp,end=6.dp,top=10.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically) {
-        Artwork(track.artwork,44.dp,artworkModifier,radius=12.dp)
+        Artwork(track.artwork, 44.dp, artworkModifier, shape = CircleShape)
         Column(Modifier.weight(1f).padding(start=10.dp,end=2.dp)) {
             SongTitle(track.title, color = c, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold)
             Text(track.artist,fontSize=11.sp,lineHeight=14.sp,color=c.copy(.78f),maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -81,7 +81,9 @@ import dev.aura.music.data.Track
             }
         }
         IconButton(onPrevious,Modifier.size(48.dp)){Icon(Icons.Rounded.SkipPrevious,"Previous track",Modifier.size(24.dp), tint=c)}
-        val button = LocalDockColours.current.button
+        val button = LocalDockColours.current.button ?: if (LocalDockFrost.current?.liquid == true) {
+            if (whitePause) Color.White else if (pulse) PulseViolet else palette.plum
+        } else null
         if (button != null) DockPlayButton(button, requested, onToggle)
         else if (whitePause) {
             SpotifyIconAction(

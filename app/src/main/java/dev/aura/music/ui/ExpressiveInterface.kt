@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -102,6 +103,13 @@ internal fun CollectionActions(
 }
 
 @Composable
+internal fun searchPagePadding(): PaddingValues {
+    if (!LocalLandscapeBrowse.current) return browsingPadding(20.dp)
+    val edge = minOf(pageInset(), 20.dp)
+    return PaddingValues(start = edge, end = edge, bottom = LocalDockClearance.current + 16.dp)
+}
+
+@Composable
 internal fun SearchHeader(
     query: String,
     filter: String,
@@ -109,7 +117,38 @@ internal fun SearchHeader(
     onFilter: (String) -> Unit,
     onImport: () -> Unit,
     includeDeviceSearch: Boolean = false,
+    firstSection: String? = null,
+    suggestions: List<String> = emptyList(),
 ) {
+    if (LocalLandscapeBrowse.current) {
+        // Keep the first section and suggestions reachable without pushing results down as they arrive.
+        LandscapeShelfHeader("Search", leading = {
+            if (firstSection != null) {
+                TextButton({ onFilter(firstSection) },
+                    modifier = Modifier.semantics { heading(); contentDescription = "See all ${firstSection.lowercase()}" },
+                    colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+                    contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    SingleLineLabel(firstSection, Modifier.weight(1f, fill = false),
+                        fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+                }
+            }
+        }, trailing = {
+            if (suggestions.isNotEmpty()) {
+                var expanded by remember(query) { mutableStateOf(false) }
+                Box {
+                    BrowseAction(Icons.Rounded.ManageSearch, "Search suggestions", { expanded = true })
+                    AuraPopup(expanded, { expanded = false }) {
+                        suggestions.forEach { term ->
+                            AuraMenuItem({ SingleLineLabel(term) }, { expanded = false; onQuery(term) })
+                        }
+                    }
+                }
+            }
+            if (!LocalSimpleInterface.current) BrowseAction(Icons.Rounded.FileUpload, "Import playlist", onImport)
+        })
+        return
+    }
     val onDevice = filter == ON_DEVICE_SEARCH
     val pulse = LocalPulseInterface.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -137,8 +176,10 @@ internal fun SearchHeader(
 
 @Composable
 internal fun SearchSectionHeading(kind:String,onAll:()->Unit) {
-    Row(Modifier.fillMaxWidth().padding(top=18.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
-        SingleLineLabel(kind, Modifier.weight(1f).semantics { heading() }, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+    val landscape = LocalLandscapeBrowse.current
+    val gap = if (landscape) Modifier.padding(top = 4.dp) else Modifier.padding(top = 18.dp, bottom = 8.dp)
+    Row(Modifier.fillMaxWidth().then(gap), verticalAlignment = Alignment.CenterVertically) {
+        SingleLineLabel(kind, Modifier.weight(1f).semantics { heading() }, fontSize = if (landscape) 18.sp else 23.sp, fontWeight = FontWeight.Bold)
         BrowseButton("See all", onAll, Modifier.semantics { contentDescription = "See all ${kind.lowercase()}" },
             style = BrowseButtonStyle.Text)
     }

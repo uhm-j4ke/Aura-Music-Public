@@ -66,8 +66,11 @@ internal fun TrackActionSheet(onDismissRequest: () -> Unit, content: @Composable
         onSecondaryContainer = ink, outline = ink.copy(.55f), outlineVariant = ink.copy(.25f),
     ) else scheme
     MaterialTheme(colorScheme = colours) {
-        ModalBottomSheet(onDismissRequest = onDismissRequest, shape = shape, containerColor = fill, contentColor = ink,
-            modifier = if (custom) Modifier.border(auraMenuBorder(), shape) else Modifier,
+        val glass = LocalGlassWindow.current != null
+        ModalBottomSheet(onDismissRequest = onDismissRequest, shape = shape,
+            containerColor = if (glass) Color.Transparent else fill, contentColor = ink,
+            modifier = if (glass) Modifier.liquidMenu(shape, 24.dp, fill, ink)
+                else if (custom) Modifier.border(auraMenuBorder(), shape) else Modifier,
             tonalElevation = 0.dp,
             scrimColor = if (custom) Color.Transparent else BottomSheetDefaults.ScrimColor,
             content = content)
@@ -82,11 +85,18 @@ internal fun auraMenuBorder() = BorderStroke(1.dp,
 internal fun AuraPopup(
     expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit,
 ) {
+    val shape = auraMenuShape()
+    val glass = LocalGlassWindow.current != null
+    val fill = auraMenuSurface()
+    // The menu's content is hosted by Popup. Keep its lens alive through the exit animation.
     DropdownMenu(expanded, onDismissRequest, modifier = Modifier.widthIn(min = 172.dp, max = 312.dp),
-        offset = DpOffset(0.dp, 5.dp), shape = auraMenuShape(), containerColor = auraMenuSurface(),
+        offset = DpOffset(0.dp, 5.dp), shape = shape, containerColor = if (glass) Color.Transparent else fill,
         tonalElevation = 0.dp, shadowElevation = if (LocalClassicInterface.current) 5.dp else 9.dp,
-        border = auraMenuBorder(),
-        content = content)
+        border = auraMenuBorder()) {
+        if (glass) androidx.compose.foundation.layout.Column(
+            Modifier.liquidMenu(shape, 18.dp, fill, auraMenuInk()), content = content)
+        else content()
+    }
 }
 
 @Composable

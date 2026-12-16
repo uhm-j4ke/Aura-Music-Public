@@ -49,6 +49,15 @@ internal fun AppearanceSettings(
                     set(mapOf(SIMPLE_INTERFACE to it.toString()))
                 }
             }
+            SettingsPanel {
+                val available = android.os.Build.VERSION.SDK_INT >= 33
+                val enabled = prefs[LIQUID_GLASS] == "true"
+                SettingToggle("Liquid Glass", enabled, summary = when {
+                    !available -> "Live refraction needs Android 13 or newer. Your normal colours stay active."
+                    enabled && appMotion?.dockFrost == false -> "Paused by power or motion settings."
+                    else -> "Bend the background through the dock, playback button and menus. Keep your colour tints."
+                }) { set(mapOf(LIQUID_GLASS to it.toString())) }
+            }
             SettingsPanel(spacing = 0.dp) {
                 SettingsLink(SettingsPage.Interface, "Home, Search and Library · ${interfaceStyle.label}", open)
                 HorizontalDivider()
@@ -164,9 +173,11 @@ internal fun AppearanceSettings(
                 AppearanceOptions(DockLayout.entries.map { it.label }, effectiveDockLayout(prefs).label) {
                     set(mapOf(dockKey to it))
                 }
-                AppearanceSwitch("Minimise mini-player", "Show the cover alone after 10 seconds of inactivity.",
+                AppearanceSwitch("Minimise in portrait", "Show the cover alone after 10 seconds of inactivity.",
                     prefs["dockMinimised"] == "true") { set(mapOf("dockMinimised" to it.toString())) }
-                if (liveDockBlurSupported() && prefs["effects"] != "Lite") {
+                AppearanceSwitch("Minimise in landscape", "Centre the tabs and shrink the player to its cover after 10 seconds.",
+                    prefs[LANDSCAPE_MINIMISE] != "false") { set(mapOf(LANDSCAPE_MINIMISE to it.toString())) }
+                if (liveDockBlurSupported() && prefs["effects"] != "Lite" && !glassEnabled(prefs, true)) {
                     HorizontalDivider()
                     AppearanceSwitch("Vibrant dock blur", "Bring out the colours in the live blur.",
                         prefs[VIBRANT_DOCK_BLUR] == "true") {

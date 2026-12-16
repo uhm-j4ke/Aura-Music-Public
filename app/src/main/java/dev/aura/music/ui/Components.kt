@@ -262,6 +262,7 @@ internal fun SongRow(
     val content: @Composable (Modifier) -> Unit = { rowModifier ->
         SongRowContent(track.title, track.artist, track.artwork, rowModifier, downloaded, checked,
             onClick = onPlay, onLongPress = onLongPress, queuedNext = queuedNext, entranceKey = entranceKey,
+            compactSearch = searchTreatment && LocalLandscapeBrowse.current,
             trailing = {
                 if (LocalPlaylistPosition.current != null && LocalSpotifyStyle.current && !LocalSimpleInterface.current &&
                     track.duration > 0 && LocalDensity.current.fontScale <= 1.2f && LocalConfiguration.current.screenWidthDp >= 370) {
@@ -291,6 +292,7 @@ internal fun SongRowContent(
     onLongPress: (() -> Unit)? = null,
     queuedNext: Boolean = false,
     entranceKey: Any = title to artist,
+    compactSearch: Boolean = false,
     trailing: @Composable () -> Unit,
 ) {
     val expressive = LocalExpressiveInterface.current
@@ -300,7 +302,15 @@ internal fun SongRowContent(
     val classicList = number != null && LocalClassicInterface.current && !LocalSimpleInterface.current
     val emberList = number != null && LocalEmberInterface.current
     val pulseList = number != null && LocalPulseInterface.current && !LocalSimpleInterface.current
+    val verticalInset = when {
+        compactSearch -> 2.dp
+        LocalSimpleInterface.current -> 10.dp
+        spotify -> 3.dp
+        editorial -> 4.dp
+        else -> 8.dp
+    }
     val coverSize = when {
+        compactSearch -> 42.dp
         spotify -> 44.dp
         classicList -> 40.dp
         pulseList -> 54.dp
@@ -312,7 +322,7 @@ internal fun SongRowContent(
         SongTile(artwork, Modifier, checked == true) {
             Row(Modifier.fillMaxWidth().then(selection).combinedClickable(onClick = onClick, onLongClick = onLongPress)
                 .heightIn(min = 48.dp)
-                .padding(horizontal = if (editorial || spotify || LocalSimpleInterface.current) 0.dp else 6.dp, vertical = if (LocalSimpleInterface.current) 10.dp else if (spotify) 3.dp else if (editorial) 4.dp else 8.dp),
+                .padding(horizontal = if (editorial || spotify || LocalSimpleInterface.current) 0.dp else 6.dp, vertical = verticalInset),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (classicList && LocalDensity.current.fontScale <= 1.25f) {
                     SingleLineLabel(number.toString(), Modifier.padding(end = 8.dp).widthIn(min = 20.dp),

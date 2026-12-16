@@ -88,8 +88,10 @@ internal fun DockPlayButton(colour: Color, playing: Boolean, onClick: () -> Unit
     val fill = LocalDockColours.current.background
     val edge = if (fill != null && colour.needsDockOutline(fill))
         Modifier.border(1.5.dp, fill.readableInk().copy(alpha = .8f), CircleShape) else Modifier
-    FilledIconButton(onClick, Modifier.size(48.dp).then(edge), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(
-        containerColor = colour, contentColor = colour.readableInk())) {
+    val glass = LocalDockFrost.current?.takeIf { it.liquid }
+    FilledIconButton(onClick, Modifier.size(48.dp).liquidSurface(glass, CircleShape, 24.dp, colour, colour.readableInk())
+        .then(edge), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(
+        containerColor = if (glass != null) Color.Transparent else colour, contentColor = colour.readableInk())) {
         Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play")
     }
 }

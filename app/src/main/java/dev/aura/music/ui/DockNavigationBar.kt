@@ -107,8 +107,10 @@ internal fun DockNavigationBar(
 
     val pill = remember { Path() }
     val background = LocalDockColours.current.background
+    val lens = rememberLiquidLens(LocalDockFrost.current)
+    val dockInk = androidx.compose.material3.LocalContentColor.current
     Box(
-        modifier
+        modifier.then(lens?.locate ?: Modifier)
             .selectableGroup()
             .pointerInput(rtl) {
                 awaitEachGesture {
@@ -171,13 +173,18 @@ internal fun DockNavigationBar(
                 val bounds = Size(pillWidth, pillHeight)
                 val radius = CornerRadius(corner)
                 drawRoundRect(fill, origin, bounds, radius)
+                pill.reset()
+                pill.addRoundRect(RoundRect(Rect(origin, bounds), radius))
+                if (lens != null) {
+                    val tone = fill.compositeOver(background ?: if (dockInk == Color.Black) Color.White else Color.Black)
+                    clipPath(pill) { lens.paint(this, origin, bounds, corner, tone, tone.readableInk()) }
+                    drawRoundRect(Color.White.copy(.42f), origin, bounds, radius, style = Stroke(1.dp.toPx()))
+                }
                 if (background != null && fill.compositeOver(background).needsDockOutline(background)) {
                     drawRoundRect(background.readableInk().copy(alpha = .8f), origin, bounds, radius,
                         style = Stroke(1.5.dp.toPx()))
                 }
-                // Both rows use this exact shape, including the spring stretch and RTL offset.
-                pill.reset()
-                pill.addRoundRect(RoundRect(Rect(origin, bounds), radius))
+                // Both rows use the same shape, including spring stretch and RTL offset.
                 drawContent()
             },
     ) {

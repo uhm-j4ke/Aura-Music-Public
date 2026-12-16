@@ -54,9 +54,14 @@ internal fun liveDockBlurSupported(): Boolean = Build.VERSION.SDK_INT >= 31
 internal class DockFrostSource(
     val look: PlayerLook,
     val layer: GraphicsLayer?,
-    val position: State<DockFrostPosition?>,
+    val position: androidx.compose.runtime.MutableState<DockFrostPosition?>,
     val vibrant: Boolean,
+    val liquid: Boolean = false,
 ) {
+    private val count = mutableIntStateOf(0)
+    var windows: Int
+        get() = count.intValue
+        set(value) { count.intValue = value }
     private var nextFrame = 0
     private val frame = mutableIntStateOf(0)
 
@@ -85,6 +90,10 @@ internal fun RefreshDockFrostDuringBack(previewAlpha: State<Float>?) {
 @Composable
 internal fun Modifier.dockFrost(ink: Color, radius: Dp): Modifier {
     val source = LocalDockFrost.current ?: return this
+    if (source.liquid) {
+        val fill = LocalDockColours.current.background ?: source.look.background
+        return liquidSurface(source, RoundedCornerShape(radius), radius, fill, ink)
+    }
     val sample = if (source.layer != null) rememberGraphicsLayer() else null
     val refresh = if (source.layer != null && Build.VERSION.SDK_INT == 31) Android12DockRefresh(LocalView.current) else Modifier
     val position = remember { mutableStateOf<DockFrostPosition?>(null) }
@@ -171,6 +180,6 @@ private class Android12DockRefreshNode(private var view: View) : Modifier.Node()
 
 @Composable
 internal fun Modifier.uniqueDockGlass(ink: Color, radius: Dp = 28.dp): Modifier =
-    LocalDockColours.current.background?.let { clip(RoundedCornerShape(radius)).background(it) }
+    LocalDockColours.current.background?.takeUnless { LocalDockFrost.current?.liquid == true }?.let { clip(RoundedCornerShape(radius)).background(it) }
         ?: if (LocalDockFrost.current == null) uniqueGlass(ink, radius)
     else shadow(10.dp, RoundedCornerShape(radius), spotColor = Color.Black.copy(alpha = .13f)).dockFrost(ink, radius)

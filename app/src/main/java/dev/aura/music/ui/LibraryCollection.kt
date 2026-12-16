@@ -7,6 +7,8 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -24,10 +26,14 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
@@ -78,13 +84,14 @@ internal fun LibraryCollection(
     val playlists = section == "Playlists"
     val simple = LocalSimpleInterface.current
     val ember = LocalEmberInterface.current
-    val grid = !simple && playlistView == SpotifyPlaylistView.Grid
+    val landscape = LocalLandscapeBrowse.current
+    val grid = if (simple) landscape else playlistView == SpotifyPlaylistView.Grid
     val entrance = if (playlists) rememberListEntrance(playlistView, cards.isNotEmpty()) else null
     val clearance = LocalDockClearance.current
     var toolbarHeight by remember(selection != null) { mutableIntStateOf(0) }
     val toolbarInset = with(LocalDensity.current) { toolbarHeight.toDp() }
     var sortMenu by remember { mutableStateOf(false) }
-    val gutter = pageInset()
+    val pageGutter = pageInset()
     var searching by rememberSaveable(section) { mutableStateOf(false) }
     val searchVisible = searching || query.isNotEmpty()
     val searchFocus = remember { FocusRequester() }
@@ -100,24 +107,34 @@ internal fun LibraryCollection(
     if (LocalOnBackPressedDispatcherOwner.current != null) {
         BackHandler(enabled = LocalNavigationActive.current && selection == null && searchVisible, onBack = ::closeSearch)
     }
-    val gap = 12.dp
     PulseSectionButtons(section) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val columns = when {
+            val sections = listOfNotNull("Playlists", "Local audio", "Downloads".takeIf { !simple && onDownloads != null })
+            val switch: (String) -> Unit = { label ->
+                if (landscape) focus.clearFocus()
+                if (label == "Downloads") onDownloads?.invoke() else onSection(label)
+            }
+            val rail = if (landscape) libraryRailWidth(sections) else 0.dp
+            val shelves = if (landscape) LandscapeShelves(maxWidth, LocalDensity.current.fontScale, rail + 16.dp) else null
+            val gutter = shelves?.gutter ?: pageGutter
+            val endGutter = shelves?.endGutter ?: gutter
+            val narrow = maxWidth - gutter - endGutter < 456.dp
+            val gap = shelves?.gap ?: 12.dp
+            val columns = shelves?.columns ?: when {
                 maxWidth >= 760.dp -> 4
                 maxWidth >= 560.dp -> 3
                 maxWidth >= 300.dp -> 2
                 else -> 1
             }
-            val coverSize = (maxWidth - gutter * 2 - gap * (columns - 1)) / columns
+            val coverSize = shelves?.cover ?: (maxWidth - gutter * 2 - gap * (columns - 1)) / columns
             LazyColumn(
                 state = state,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = gutter, end = gutter, top = gutter,
+                contentPadding = PaddingValues(start = gutter, end = endGutter, top = if (landscape) 4.dp else gutter,
                     bottom = 20.dp + clearance + toolbarInset),
             ) {
                 item(key = "library-header") {
-                    BrowseHeader(if (selection == null) "Library" else section) {
+                    val headerActions: @Composable RowScope.() -> Unit = {
                         BrowseAction(if (searchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
                             if (searchVisible) "Close search" else "Search library", {
                                 if (searchVisible) closeSearch() else {
@@ -127,39 +144,49 @@ internal fun LibraryCollection(
                                 }
                             })
                         // Keep search available so the selection can span multiple queries.
-                        if (selection != null) return@BrowseHeader
-                        BrowseAction(Icons.Rounded.Add, "Add to your library", onAdd, primary = true)
-                        Box {
-                            BrowseAction(Icons.Rounded.MoreVert, "Library options", { sortMenu = true })
-                            AuraPopup(sortMenu, onDismissRequest = { sortMenu = false }) {
-                                fun runAction(action: () -> Unit) { sortMenu = false; action() }
-                                if (simple) onDownloads?.let { open ->
-                                    AuraMenuItem(text = { Text("Downloads") }, onClick = { runAction(open) })
-                                }
-                                if (!simple) {
-                                    onSmartPlaylists?.let { open ->
-                                        AuraMenuItem(text = { Text("Smart playlists") }, onClick = { runAction(open) })
+                        if (selection == null) {
+                            BrowseAction(Icons.Rounded.Add, "Add to your library", onAdd, primary = true)
+                            Box {
+                                BrowseAction(Icons.Rounded.MoreVert, "Library options", { sortMenu = true })
+                                AuraPopup(sortMenu, onDismissRequest = { sortMenu = false }) {
+                                    fun runAction(action: () -> Unit) { sortMenu = false; action() }
+                                    if (simple) onDownloads?.let { open ->
+                                        AuraMenuItem(text = { Text("Downloads") }, onClick = { runAction(open) })
                                     }
-                                    onSelect?.let { start ->
-                                        AuraMenuItem(text = { Text("Select items") }, onClick = { runAction { start(null) } })
+                                    if (!simple) {
+                                        onSmartPlaylists?.let { open ->
+                                            AuraMenuItem(text = { Text("Smart playlists") }, onClick = { runAction(open) })
+                                        }
+                                        onSelect?.let { start ->
+                                            AuraMenuItem(text = { Text("Select items") }, onClick = { runAction { start(null) } })
+                                        }
+                                        if (playlists) AuraMenuItem(text = { Text(if (grid) "List view" else "Grid view") },
+                                            onClick = { runAction { onPlaylistView(if (grid) SpotifyPlaylistView.List else SpotifyPlaylistView.Grid) } })
+                                        HorizontalDivider()
+                                        LibrarySort.entries.forEach { option ->
+                                            AuraMenuItem(text = { Text(option.label) }, onClick = { runAction { onSort(option) } },
+                                                trailingIcon = { if (sort == option) Icon(Icons.Rounded.Check, "Selected") })
+                                        }
+                                        HorizontalDivider()
                                     }
-                                    if (playlists) AuraMenuItem(text = { Text(if (grid) "List view" else "Grid view") },
-                                        onClick = { runAction { onPlaylistView(if (grid) SpotifyPlaylistView.List else SpotifyPlaylistView.Grid) } })
-                                    HorizontalDivider()
-                                    LibrarySort.entries.forEach { option ->
-                                        AuraMenuItem(text = { Text(option.label) }, onClick = { runAction { onSort(option) } },
-                                            trailingIcon = { if (sort == option) Icon(Icons.Rounded.Check, "Selected") })
+                                    onAccount?.let { open ->
+                                        AuraMenuItem(text = { SingleLineLabel(accountName?.ifBlank { "Account" } ?: "Account") },
+                                            onClick = { runAction(open) })
                                     }
-                                    HorizontalDivider()
+                                    onSettings?.let { open -> AuraMenuItem(text = { Text("Settings") }, onClick = { runAction(open) }) }
                                 }
-                                onAccount?.let { open ->
-                                    AuraMenuItem(text = { SingleLineLabel(accountName?.ifBlank { "Account" } ?: "Account") },
-                                        onClick = { runAction(open) })
-                                }
-                                onSettings?.let { open -> AuraMenuItem(text = { Text("Settings") }, onClick = { runAction(open) }) }
                             }
                         }
                     }
+                    val title = if (selection == null) "Library" else section
+                    if (landscape && narrow) {
+                        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            SingleLineLabel(title, Modifier.weight(1f).semantics { heading() },
+                                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            headerActions()
+                        }
+                    } else if (landscape) LandscapeShelfHeader(title, leading = {}, trailing = headerActions)
+                    else BrowseHeader(title, actions = headerActions)
                     if (searchVisible) {
                         BrowseSearchField(query, if (playlists) "Search playlists" else "Search local audio", {
                             searching = true
@@ -173,18 +200,14 @@ internal fun LibraryCollection(
                         }
                     }
                     // Switching sections would discard all selected items.
-                    if (selection != null) return@item
-                    val sections = listOfNotNull("Playlists", "Local audio", "Downloads".takeIf { !simple && onDownloads != null })
-                    Box(Modifier.padding(bottom = 12.dp)) {
-                        ChoiceStrip("Library section", sections, section, onSelect = { label ->
-                            if (label == "Downloads") onDownloads?.invoke() else onSection(label)
-                        })
+                    if (selection == null && !landscape) Box(Modifier.padding(bottom = 12.dp)) {
+                        ChoiceStrip("Library section", sections, section, switch)
                     }
                 }
                 if (playlists) {
                     playlistContent()
                     if (cards.isEmpty()) item(key = "empty-playlists") { Text("No playlists found", color = Muted) }
-                    if (ember && cards.isNotEmpty()) item(key = "ember-library-heading") {
+                    if (ember && !(landscape && grid) && cards.isNotEmpty()) item(key = "ember-library-heading") {
                         HomeSectionHeading(if (!grid && cards.first().pinned) "Pinned" else "Your playlists")
                     }
                     if (grid) {
@@ -217,10 +240,62 @@ internal fun LibraryCollection(
                 }
             }
 
+            if (landscape && selection == null) {
+                LibraryRail(sections, section, switch, maxHeight - clearance >= 198.dp,
+                    Modifier.align(Alignment.CenterStart).padding(start = 8.dp, bottom = clearance).width(rail))
+            }
             if (selection != null) {
                 LibrarySelectionBar(selection, Modifier.align(Alignment.BottomCenter)
-                    .padding(start = gutter, end = gutter, bottom = clearance)
+                    .padding(start = endGutter, end = endGutter, bottom = clearance)
                     .onSizeChanged { toolbarHeight = it.height })
+            }
+        }
+    }
+}
+
+@Composable
+private fun libraryRailWidth(sections: List<String>): Dp {
+    val measure = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+    return remember(measure, density, style, sections) {
+        val widest = sections.maxOf { measure.measure(it, style, softWrap = false, maxLines = 1).size.width }
+        with(density) { (widest.toDp() + 12.dp).coerceIn(80.dp, 144.dp) }
+    }
+}
+
+@Composable
+private fun LibraryRail(
+    sections: List<String>, section: String, switch: (String) -> Unit, showIcons: Boolean, modifier: Modifier,
+) {
+    val accent = when {
+        LocalPulseInterface.current -> PulseViolet
+        LocalSpotifyStyle.current -> spotifyAccent()
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val ink = LocalContentColor.current
+    val shape = RoundedCornerShape(if (LocalClassicInterface.current) 12.dp else 19.dp)
+    Column(modifier.selectableGroup().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        sections.forEach { label ->
+            val active = section == label
+            val foreground = if (active) accent.readableInk() else ink
+            Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
+                .background(if (active) accent else Color.Transparent)
+                .selectable(active, role = Role.Tab, onClick = { switch(label) })
+                .padding(horizontal = 3.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
+                if (showIcons) {
+                    val symbol = when (label) {
+                        "Playlists" -> Icons.Rounded.LibraryMusic
+                        "Local audio" -> Icons.Rounded.FolderOpen
+                        else -> Icons.Rounded.Download
+                    }
+                    Icon(symbol, null, Modifier.size(22.dp), tint = foreground)
+                }
+                Text(label, color = foreground, style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
             }
         }
     }
@@ -284,7 +359,16 @@ private fun LibraryCardItem(
             }
         }
     }
-    if (grid && ember && LocalDensity.current.fontScale <= 1.25f && coverSize >= 148.dp) {
+    if (grid && LocalLandscapeBrowse.current) {
+        Box(content.aspectRatio(1f)) {
+            cover()
+            Box(Modifier.matchParentSize().background(landscapeCoverShade))
+            CompositionLocalProvider(LocalContentColor provides Color.White) {
+                LibraryCardText(card, Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 8.dp),
+                    overlay = true)
+            }
+        }
+    } else if (grid && ember && LocalDensity.current.fontScale <= 1.25f && coverSize >= 148.dp) {
         Box(content) {
             cover()
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(
@@ -313,19 +397,20 @@ private fun LibraryCardItem(
 }
 
 @Composable
-private fun LibraryCardText(card: LibraryCard, modifier: Modifier, grid: Boolean = false) {
+private fun LibraryCardText(card: LibraryCard, modifier: Modifier, grid: Boolean = false, overlay: Boolean = false) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (card.pinned) {
                 Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp),
-                    tint = if (LocalSpotifyStyle.current) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                    tint = if (!overlay && LocalSpotifyStyle.current) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                 Spacer(Modifier.width(5.dp))
             }
             Text(card.title, maxLines = if (grid) 2 else 1, overflow = TextOverflow.Ellipsis,
                 fontWeight = if (LocalPulseInterface.current) FontWeight.ExtraBold else FontWeight.SemiBold,
-                style = if (LocalSpotifyStyle.current) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)
+                style = if (overlay) MaterialTheme.typography.labelLarge else if (LocalSpotifyStyle.current) MaterialTheme.typography.titleMedium
+                    else MaterialTheme.typography.titleSmall)
         }
-        val subtitle = if (grid && card.id == OFFLINE_BACKUP_ID) card.subtitle.substringBefore(" · ") else card.subtitle
+        val subtitle = if ((grid || overlay) && card.id == OFFLINE_BACKUP_ID) card.subtitle.substringBefore(" · ") else card.subtitle
         SingleLineLabel(subtitle, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(.78f))
     }
 }

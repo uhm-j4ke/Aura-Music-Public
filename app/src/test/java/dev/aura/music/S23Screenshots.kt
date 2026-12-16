@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
+import com.android.resources.ScreenOrientation
 import dev.aura.music.analytics.*
 import dev.aura.music.data.Playlist
 import dev.aura.music.data.Entry
@@ -49,9 +50,10 @@ import org.junit.Test
  * Offline fixture data, real Compose views. Run :app:testReleaseUnitTest --tests '*S23Screenshots'.
  */
 class S23Screenshots {
+    private val device = DeviceConfig(screenWidth = 720, screenHeight = 1544, xdpi = 280, ydpi = 280,
+        density = Density.create(280), softButtons = false)
     @get:Rule val paparazzi = Paparazzi(
-        deviceConfig = DeviceConfig(screenWidth = 720, screenHeight = 1544, xdpi = 280, ydpi = 280,
-            density = Density.create(280), softButtons = false),
+        deviceConfig = device,
         theme = "android:Theme.Material.NoActionBar.Fullscreen",
         appCompatEnabled = false, useDeviceResolution = true,
     )
@@ -98,11 +100,18 @@ class S23Screenshots {
     @Test fun compact() = scan(listOf("Playlist", "Flow", "FlowPartial", "BeatMatch", "Pair", "Queue", "Home",
         "Library", "Search", "Settings-Home", "Wheel", "Settings-Playback", "Settings-Downloads", "Settings-Lyrics", "Selection"), compact = true)
 
-    private fun scan(pages: List<String>, large: Boolean = false, compact: Boolean = false) {
+    @Test fun landscape() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = device.copy(orientation = ScreenOrientation.LANDSCAPE))
+        scan(listOf("Home", "Search", "SearchHistory", "Library", "List", "Selection", "Local", "Playlist", "HomeSongs"),
+            landscape = true)
+        scan(listOf("Home", "Search", "Library"), large = true, landscape = true)
+    }
+
+    private fun scan(pages: List<String>, large: Boolean = false, compact: Boolean = false, landscape: Boolean = false) {
         val issues = mutableSetOf<String>()
         for (simple in listOf(false, true)) for (style in InterfaceStyle.available) for (page in pages) {
             val mode = if (simple) "Simple" else "Full"
-            val name = "${style.name}-$mode-$page" + if (large) "-large" else if (compact) "-compact" else ""
+            val name = "${style.name}-$mode-$page" + (if (landscape) "-wide" else "") + if (large) "-large" else if (compact) "-compact" else ""
             dockTop = 0f
             lastSongBottom = Float.MAX_VALUE
             songWidth = 0f
@@ -111,6 +120,11 @@ class S23Screenshots {
                 val view = LocalView.current as RootForTest
                 val density = LocalDensity.current
                 val config = android.content.res.Configuration(LocalConfiguration.current).apply {
+                    if (landscape) {
+                        screenWidthDp = 882
+                        screenHeightDp = 411
+                        orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                    }
                     if (compact) {
                         screenWidthDp = 320
                         screenHeightDp = 686
@@ -121,11 +135,13 @@ class S23Screenshots {
                 }
                 CompositionLocalProvider(
                     LocalConfiguration provides config,
+                    LocalLandscapeBrowse provides landscape,
                     LocalDensity provides androidx.compose.ui.unit.Density(
                         if (compact) 2.25f else density.density, config.fontScale),
                 ) {
                     Box(Modifier.fillMaxSize().drawWithContent {
                         drawContent()
+                        if (landscape) assertTrue("Expected a landscape device", size.width > size.height)
                         inspect(view.semanticsOwner.unmergedRootSemanticsNode, size.width) { issues += "$name $it" }
                         inspected = true
                     }) { Fixture(style, simple, page, large) }
@@ -276,13 +292,15 @@ class S23Screenshots {
                             Player(page, PlayerLayout.from(style.label), light)
                         else -> {
                             val tab = when {
-                                page == "Home" -> "Home"
+                                page.startsWith("Home") -> "Home"
                                 page.startsWith("Search") || page in listOf("Artist", "Album") -> "Search"
                                 else -> "Library"
                             }
                             BrowsingDockLayout(frostLook = null, liveFrost = false, dock = { modifier ->
                                 FloatingPlaybackDock(song, true, 92000, song.duration, tab, look.withBackground(dock.background), false,
                                     {}, {}, {}, {}, modifier.onGloballyPositioned { dockTop = it.boundsInRoot().top },
+                                    dockSearch = if (page.startsWith("Search"))
+                                        DockSearch(if (page == "Search") "Night" else "", "Blend", {}, {}) else null,
                                     layout = if (large) DockLayout.Split else DockLayout.Unified,
                                     controlsStyle = playerControlsStyle(prefs, false))
                             }) { Browse(page) }
@@ -296,17 +314,22 @@ class S23Screenshots {
     @Composable
     private fun Browse(page: String) {
         when (page) {
-            "Home" -> HomeContent(songs, listOf(albums), "All", false, null, playlists = playlists,
+            "Home", "HomeSongs" -> HomeContent(songs, listOf(albums), if (page == "Home") "All" else "Songs", false, null, playlists = playlists,
                 personalMix = songs, onCustomise = {}, onDiscover = {}, onReleases = {}, onLibrary = {})
-            "Search", "SearchHistory" -> LazyColumn(contentPadding = browsingPadding(20.dp)) {
-                val results = page == "Search"
-                item { SearchHeader(if (results) "Night" else "", "Blend", {}, {}, {}, includeDeviceSearch = true) }
-                if (results) {
-                    item { SearchSectionHeading("Songs") {} }
-                    items(3) { SongRow(songs[it], searchTreatment = true) }
-                    item { SearchSectionHeading("Albums") {} }
-                    items(3) { EntityRow(albums.items[it]) {} }
-                } else item { RecentSearches(songs.map { it.title }, {}, {}, {}) }
+            "Search", "SearchHistory" -> {
+                val wide = LocalLandscapeBrowse.current
+                LazyColumn(contentPadding = searchPagePadding()) {
+                    val results = page == "Search"
+                    item { SearchHeader(if (results) "Night" else "", "Blend", {}, {}, {}, includeDeviceSearch = true,
+                        firstSection = if (wide && results) "Songs" else null,
+                        suggestions = if (wide && results) listOf("Night swim", "Night shift") else emptyList()) }
+                    if (results) {
+                        if (!wide) item { SearchSectionHeading("Songs") {} }
+                        items(if (wide) 7 else 3) { SongRow(songs[it], searchTreatment = true) }
+                        item { SearchSectionHeading("Albums") {} }
+                        items(3) { EntityRow(albums.items[it]) {} }
+                    } else item { RecentSearches(songs.map { it.title }, {}, {}, {}) }
+                }
             }
             "Library", "List", "Selection", "Local", "Folder" -> LibraryCollection(
                 cards, if (page == "Local") "Local audio" else "Playlists", "",

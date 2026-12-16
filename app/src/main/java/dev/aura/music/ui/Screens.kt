@@ -49,9 +49,24 @@ internal fun SearchScreen(
     onOpen: (CatalogueItem) -> Unit,
     onOpenPlaylist: (String) -> Unit,
 ) {
+    val landscape = LocalLandscapeBrowse.current
+    if (landscape) {
+        // The dock stays mounted even when the result header has scrolled off screen.
+        var last by remember { mutableStateOf(vm.query to vm.filter) }
+        LaunchedEffect(vm.query, vm.filter) {
+            val current = vm.query to vm.filter
+            if (last != current) state.scrollToItem(0)
+            last = current
+        }
+    }
     val onDevice = vm.filter == ON_DEVICE_SEARCH
     val pulse = LocalPulseInterface.current
     val results = vm.results
+    val sections = if (pulse) listOf("Songs", "Albums", "Artists", "Playlists")
+        else listOf("Songs", "Artists", "Albums", "Playlists")
+    val firstSection = if (landscape && vm.filter == "Blend" && vm.searchError == null)
+        sections.firstOrNull { kind -> results.any { it.kind == kind } } else null
+    val hintsInHeader = landscape && results.isNotEmpty()
     val queryLength = remember(vm.query) { searchWords(vm.query).sumOf { it.length } }
     val entrance = rememberListEntrance(vm.filter, results.isNotEmpty())
     val selectFilter: (String) -> Unit = { next ->
@@ -62,12 +77,13 @@ internal fun SearchScreen(
     }
     LazyColumn(
         state = state,
-        contentPadding = browsingPadding(20.dp),
+        contentPadding = searchPagePadding(),
         modifier = Modifier.fillMaxSize(),
     ) {
         item {
             SearchHeader(vm.query, vm.filter, { vm.search(it) }, selectFilter, onImport,
-                includeDeviceSearch = true)
+                includeDeviceSearch = true, firstSection = firstSection,
+                suggestions = if (hintsInHeader) vm.searchHints else emptyList())
         }
         if (onDevice) {
             when {
@@ -99,7 +115,7 @@ internal fun SearchScreen(
                     RecentSearches(recent, { vm.search(it) }, vm::forgetRecentSearch, vm::clearRecentSearches)
                 }
             }
-        if(vm.searchHints.isNotEmpty())item {
+        if (!hintsInHeader && vm.searchHints.isNotEmpty()) item {
             Chips(vm.searchHints,""){vm.search(it)}
         }
         if (vm.searchLoading && results.isEmpty()) item { Loading() }
@@ -114,12 +130,12 @@ internal fun SearchScreen(
                 else Empty("No results","Try another song title or artist.")}
         if(vm.filter=="Blend") {
             var nextSlot = 0
-            for (kind in if (pulse) listOf("Songs", "Albums", "Artists", "Playlists") else listOf("Songs", "Artists", "Albums", "Playlists")) {
+            for (kind in sections) {
                 val matches=results.filter{it.kind==kind}
                 if(matches.isNotEmpty()) {
                     val firstSlot = nextSlot
                     nextSlot += matches.size
-                    item(key="heading:$kind") {
+                    if (kind != firstSection) item(key="heading:$kind") {
                         SearchSectionHeading(kind) { selectFilter(kind) }
                     }
                     if (pulse && kind == "Albums") {
@@ -150,14 +166,15 @@ internal fun RecentSearches(
     onDelete: (String) -> Unit,
     onClear: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        SingleLineLabel("Recent searches", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    val landscape = LocalLandscapeBrowse.current
+    Row(Modifier.fillMaxWidth().padding(top = if (landscape) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        SingleLineLabel("Recent searches", Modifier.weight(1f), fontSize = if (landscape) 18.sp else 22.sp, fontWeight = FontWeight.Bold)
         BrowseButton("Clear all", onClear, style = BrowseButtonStyle.Text)
     }
     terms.forEach { term ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).heightIn(min = 52.dp).styledClickable { onSearch(term) },
+                Modifier.weight(1f).heightIn(min = if (landscape) 48.dp else 52.dp).styledClickable { onSearch(term) },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -221,9 +238,10 @@ internal fun LibraryScreen(
     val query = if (showingPlaylists) playlistQuery else localQuery
     val sortKey = if (showingPlaylists) "libraryPlaylistSort" else "libraryLocalSort"
     val sort = LibrarySort.from(prefs[sortKey])
-    val viewKey = libraryViewPreference(interfaceStyle)
+    val landscape = LocalLandscapeBrowse.current
+    val viewKey = (if (landscape) "landscape:" else "") + libraryViewPreference(interfaceStyle)
     val view = SpotifyPlaylistView.from(prefs[viewKey] ?:
-        if (interfaceStyle == InterfaceStyle.Pulse) "Grid" else "List")
+        if (landscape || interfaceStyle == InterfaceStyle.Pulse) "Grid" else "List")
     val pinned = remember(prefs[LIBRARY_PINS]) { libraryPins(prefs[LIBRARY_PINS]) }
     val allCards = remember(playlists, entries, tracks, backup, pinned) { libraryCards(playlists, entries, tracks, backup, pinned) }
     val orderedCards = remember(allCards, sort) { sortLibraryCards(allCards, sort) }

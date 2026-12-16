@@ -239,7 +239,9 @@ fun Aura(vm: MainViewModel) {
         val profile = remember(prefs[AURA_USERNAME], prefs[AURA_PROFILE_PHOTO]) {
             AuraProfile(auraUsername(prefs[AURA_USERNAME].orEmpty()), prefs[AURA_PROFILE_PHOTO]?.takeIf(String::isNotBlank))
         }
+        val glass = rememberGlassWindow(glassEnabled(prefs, motion.dockFrost), interfaceLook)
         CompositionLocalProvider(
+            LocalGlassWindow provides glass,
             LocalAuraProfile provides profile,
             LocalSimpleInterface provides (prefs[SIMPLE_INTERFACE] == "true"),
             LocalBrowseColour provides custom,
@@ -268,7 +270,7 @@ fun Aura(vm: MainViewModel) {
                 else -> MaterialTheme.typography
             },
         ) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().recordGlassWindow(glass)) {
             PlaybackRecoveryDialog(vm.graph)
             val shell = when {
                 settingsPage != null -> "settings:$settingsPage"
@@ -317,10 +319,13 @@ fun Aura(vm: MainViewModel) {
                 }
             } else if (screen == "browsing") {
                 MaterialTheme(colorScheme=interfaceScheme) {
-                CompositionLocalProvider(LocalContentColor provides interfaceLook.foreground, LocalPulseInterface provides pulse) {
+                val config = LocalConfiguration.current
+                val landscape = config.screenWidthDp >= 480 && config.screenWidthDp > config.screenHeightDp
+                CompositionLocalProvider(LocalContentColor provides interfaceLook.foreground, LocalPulseInterface provides pulse,
+                    LocalLandscapeBrowse provides landscape) {
                 Box(Modifier.fillMaxSize()) {
                 BrowsingDockLayout(
-                    frostLook = interfaceLook.takeIf { dock.background == null },
+                    frostLook = interfaceLook.takeIf { dock.background == null || glass != null },
                     liveFrost = motion.dockFrost && liveDockBlurSupported(),
                     vibrantFrost = prefs[VIBRANT_DOCK_BLUR] == "true",
                     backdrop = {
@@ -351,7 +356,9 @@ fun Aura(vm: MainViewModel) {
                             controlsStyle = playerControlsStyle(prefs,animationAllowed),
                             layout = effectiveDockLayout(prefs),
                             onPrevious = vm::previous,
-                            minimise = prefs["dockMinimised"] == "true",
+                            minimise = if (landscape) prefs[LANDSCAPE_MINIMISE] != "false" else prefs["dockMinimised"] == "true",
+                            dockSearch = if (landscape && tab == "Search" && currentPage.route == null)
+                                DockSearch(vm.query, vm.filter, { vm.search(it) }, { vm.search(kind = it) }) else null,
                             countdownEnabled = !fullscreen,
                             onProgressVisible = vm::setDockProgressVisible,
                         )

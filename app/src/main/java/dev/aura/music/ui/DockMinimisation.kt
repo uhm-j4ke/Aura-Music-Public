@@ -29,7 +29,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.aura.music.data.Track
 import kotlinx.coroutines.delay
 
-private const val DOCK_IDLE_MILLIS = 10_000L
+internal const val DOCK_IDLE_MILLIS = 10_000L
 internal val LocalDockSurfaceTransition = staticCompositionLocalOf<Modifier> { Modifier }
 
 @Composable
@@ -145,7 +145,7 @@ private fun AnimatedMiniPlayer(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            val shape = RoundedCornerShape(16.dp)
+                            val shape = androidx.compose.foundation.shape.CircleShape
                             Box {
                                 Box(Modifier.matchParentSize().then(glass).background(surfaceColor, shape))
                                 Artwork(track.artwork, 58.dp, cover.clip(shape)
@@ -153,7 +153,7 @@ private fun AnimatedMiniPlayer(
                                     .clickable(
                                         role = Role.Button, onClickLabel = "Expand mini-player",
                                         onClick = onExpand,
-                                    ), radius = 16.dp)
+                                    ), shape = shape)
                             }
                             Spacer(Modifier.fillMaxWidth().height(navigationHeight))
                         }

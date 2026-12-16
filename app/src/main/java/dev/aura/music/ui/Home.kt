@@ -192,20 +192,27 @@ internal fun HomeContent(
     },
 ) {
     if (LocalSimpleInterface.current) {
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = browsingPadding(16.dp)) {
+        HomeViewport(state, 16.dp) { grid ->
             item(key = "simple-home") {
-                BrowseHeader("Home") {
+                if (grid != null) LandscapeHomeHeader(onAccount, onSettings,
+                    recent = onRecent.takeIf { recent.isNotEmpty() })
+                else BrowseHeader("Home") {
                     BrowseAction(Icons.Rounded.PersonOutline, "Account", onAccount)
                     BrowseAction(Icons.Rounded.Settings, "Settings", onSettings)
                 }
             }
-            if (recent.isNotEmpty()) {
+            if (grid != null && recent.isNotEmpty()) {
+                homeCoverRows("recent", grid, recent.take(grid.columns * 2).map { it.homeItem() },
+                    { it.track?.let(onPlay) }, onMenu)
+            } else if (recent.isNotEmpty()) {
                 item { HomeSectionHeading("Recently played", onRecent.takeIf { recent.size > 6 }) }
                 items(recent.take(6)) { track -> songRow(track) { onPlay(track) } }
             }
             if (playlists.isNotEmpty()) {
                 item { HomeSectionHeading("Playlists", onLibrary) }
-                items(playlists.take(4)) { p -> EntityRow(p.homeItem()) { onPlaylist(p) } }
+                if (grid != null) homeCoverRows("playlist", grid, playlists.take(grid.columns).map { it.homeItem() },
+                    { entry -> playlists.firstOrNull { it.id == entry.id }?.let(onPlaylist) }, onMenu)
+                else items(playlists.take(4)) { p -> EntityRow(p.homeItem()) { onPlaylist(p) } }
             }
             if (recent.isEmpty() && playlists.isEmpty()) item {
                 Empty("Find your first song", "Search for music or add a playlist in Library.")
@@ -236,9 +243,14 @@ internal fun HomeContent(
     val browseEntrance = rememberListEntrance(selected, showRecent || showPlaylists || visible.isNotEmpty())
 
     PulseSectionButtons(selected) {
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = browsingPadding(20.dp)) {
+        HomeViewport(state, 20.dp) { grid ->
+            val recentFirst = grid != null && showRecent && (layout == null || !all)
             item(key = "header") {
-                if (ember) {
+                if (grid != null) {
+                    val showFilters = !all || ember || layout?.hidden?.contains(HomeSection.Browse) != true
+                    LandscapeHomeHeader(onAccount, onSettings, onCustomise, onRecent.takeIf { recentFirst },
+                        if (showFilters) filters else emptyList(), if (all) allLabel else selected, onFilter)
+                } else if (ember) {
                     HomeBrandHeader(onAccount, onSettings, onCustomise)
                     Text("Discover", Modifier.padding(top = 4.dp, bottom = 9.dp).semantics { heading() },
                         style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
@@ -275,9 +287,10 @@ internal fun HomeContent(
             var nextSlot = 0
             val defaultSections = defaultHomeSections(appearance)
             // The split layout draws its first Discover shelf in the Mix section.
-            val splitSpotifyDiscovery = all && spotify && (layout == null || layout.order == defaultSections) &&
+            val splitSpotifyDiscovery = grid == null && all && spotify && (layout == null || layout.order == defaultSections) &&
                 layout?.hidden?.contains(HomeSection.Discover) != true && layout?.hidden?.contains(HomeSection.Mix) != true
             val sections = if (!all) listOf(HomeSection.Recent, HomeSection.Playlists, HomeSection.Discover)
+                else if (recentFirst) listOf(HomeSection.Recent) + (defaultSections - HomeSection.Recent)
                 else if (splitSpotifyDiscovery) defaultSections - HomeSection.Discover + HomeSection.Discover
                 else layout?.order ?: defaultSections
             val discoverLink = onDiscover?.takeIf {
@@ -295,6 +308,27 @@ internal fun HomeContent(
                 if (all && layout?.hidden?.contains(section) == true) continue
                 when (section) {
                     HomeSection.Mix -> {
+                        if (grid != null) {
+                            if (pulse && queue.isNotEmpty()) {
+                                item(key = "landscape-mix") {
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Your mix", Modifier.weight(1f).semantics { heading() },
+                                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                                        BrowseButton("Play mix", { onPlayMix(queue) }, icon = Icons.Rounded.PlayArrow)
+                                    }
+                                }
+                                val preview = queue.distinctBy { it.id }.take(grid.columns).map { it.homeItem() }
+                                homeCoverRows("mix", grid, preview, { selectedTrack ->
+                                    val index = queue.indexOfFirst { it.id == selectedTrack.id }
+                                    if (index >= 0) onPlayMix(queue.drop(index) + queue.take(index))
+                                }, onMenu, mixEntrance)
+                            } else item(key = "landscape-mix") {
+                                HomeSectionHeading("Your mix")
+                                HomeMixRow(queue, mixLoading, { onPlayMix(queue) }, onRefreshMix, classic = !spotify)
+                            }
+                            if (artistMixes != null) item(key = "artist-mixes") { artistMixes() }
+                            continue
+                        }
                         if (splitSpotifyDiscovery) spotifySpotlight()
                         if (all && pulse) item(key = "pulse-mix") {
                             PulseHomeMix(queue, mixLoading, onPlayMix, onRefreshMix, mixEntrance)
@@ -321,6 +355,14 @@ internal fun HomeContent(
                         if (all && artistMixes != null) item(key = "artist-mixes") { artistMixes() }
                     }
                     HomeSection.Recent -> {
+                        if (grid != null) {
+                            if (showRecent) {
+                                if (!recentFirst) item(key = "recent-title") { HomeSectionHeading("Recently played", onRecent) }
+                                homeCoverRows("recent", grid, recent.take(grid.columns * 2).map { it.homeItem() },
+                                    { it.track?.let(onPlay) }, onMenu, browseEntrance)
+                            }
+                            continue
+                        }
                         if (all && spotify) {
                             if (recent.isNotEmpty() || playlists.isNotEmpty()) item(key = "spotify-shortcuts") {
                                 SpotifyHomeShortcuts(recent, playlists, onPlay, onPlaylist, entrance = browseEntrance)
@@ -357,10 +399,14 @@ internal fun HomeContent(
                     HomeSection.Playlists -> {
                         if (showPlaylists) {
                             item(key = "playlists-heading") {
-                                if (classic) HomeRule()
-                                HomeSectionHeading("Library playlists", if (classic) onLibrary else null)
+                                if (classic && grid == null) HomeRule()
+                                HomeSectionHeading("Library playlists", if (classic || grid != null) onLibrary else null)
                             }
-                            if (classic) {
+                            if (grid != null) {
+                                val shown = if (all && onLibrary != null) playlists.take(grid.columns * 2) else playlists
+                                homeCoverRows("playlist", grid, shown.map { it.homeItem() },
+                                    { entry -> playlists.firstOrNull { it.id == entry.id }?.let(onPlaylist) }, onMenu, browseEntrance)
+                            } else if (classic) {
                                 itemsIndexed(playlists, key = { _, playlist -> "playlist:${playlist.id}" }) { slot, playlist ->
                                     ListEntranceItem(browseEntrance, slot) {
                                         EntityRow(playlist.homeItem()) { onPlaylist(playlist) }
@@ -378,22 +424,29 @@ internal fun HomeContent(
                         }
                     }
                     HomeSection.Browse -> {
-                        if (all && (classic || spotify || pulse)) item(key = "filters") {
+                        if (grid == null && all && (classic || spotify || pulse)) item(key = "filters") {
                             HomeSectionHeading("Browse")
                             BrowseFilters(filters, allLabel, onFilter)
                         }
                     }
                     HomeSection.Discover -> {
-                        if (all && spotify && !splitSpotifyDiscovery) spotifySpotlight()
+                        if (grid == null && all && spotify && !splitSpotifyDiscovery) spotifySpotlight()
                         if (discoverLink != null) item(key = "on-demand-discovery") {
                             BrowseButton(if (shelves.isEmpty()) "Load Discover" else "Open Discover",
                                 discoverLink, style = BrowseButtonStyle.Outlined)
                         }
                         if (loading) item(key = "loading") { Loading() }
                         if (error != null) item(key = "error") { Empty("Discovery is unavailable", error, "Retry", onRetry) }
-                        val catalogue = if (all && spotify) visible.drop(1) else visible
+                        val catalogue = if (grid == null && all && spotify) visible.drop(1) else visible
                         catalogue.forEachIndexed { index, shelf ->
-                            item(key = "heading:$index:${shelf.title}") { HomeSectionHeading(shelf.title) }
+                            item(key = "heading:$index:${shelf.title}") {
+                                val showAll = grid != null && all && spotify && index == 0 && discoverLink == null
+                                HomeSectionHeading(shelf.title, onDiscover.takeIf { showAll })
+                            }
+                            if (grid != null) {
+                                homeCoverRows("shelf:$index", grid, shelf.items, onOpen, onMenu, browseEntrance)
+                                return@forEachIndexed
+                            }
                             val entities = shelf.items.filter { it.track == null }
                             val firstEntitySlot = nextSlot
                             nextSlot += entities.size

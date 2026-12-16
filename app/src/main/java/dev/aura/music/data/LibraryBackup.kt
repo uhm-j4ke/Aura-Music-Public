@@ -33,7 +33,7 @@ private val backupJson = Json { encodeDefaults = true }
 private val videoId = Regex("[A-Za-z0-9_-]{11}")
 private val portableColours = setOf(dev.aura.music.ui.BROWSE_COLOUR, dev.aura.music.ui.DOCK_COLOUR, dev.aura.music.ui.BUTTON_COLOUR)
 private val portableBooleans = setOf(
-    dev.aura.music.ui.SIMPLE_INTERFACE,
+    dev.aura.music.ui.SIMPLE_INTERFACE, dev.aura.music.ui.LANDSCAPE_MINIMISE, dev.aura.music.ui.LIQUID_GLASS,
     "coverPhotoBackground", "fullCoverBackground", "spotifyLiveBlur", "dockMinimised", "vibrantDockBlur",
     "solidBlackBackground", "reducedMotion", "predictedSwipe", "infinitePlayback", "offlineOnly", "wifiOnly", "smartDownloads",
     dev.aura.music.ui.STAGGERED_ENTRANCES, dev.aura.music.ui.SCROLL_STAGGERED_ENTRANCES,
@@ -65,7 +65,9 @@ private val portableChoices = mapOf(
     "spotifyPlaylistView" to setOf("Grid", "List"),
     "libraryPlaylistSort" to setOf("Recent", "Title", "ReverseTitle"),
     "libraryLocalSort" to setOf("Recent", "Title", "ReverseTitle"),
-)
+) + dev.aura.music.ui.InterfaceStyle.available.associate {
+    "landscape:${dev.aura.music.ui.libraryViewPreference(it)}" to setOf("Grid", "List")
+}
 private val portableNumbers = mapOf(
     "cacheLimit" to 0..8192, "concurrentDownloads" to 1..8,
     "smartDownloadLimit" to 0..8192, "smartDownloadPlays" to 1..10, "lyricOffset" to -15000..15000,

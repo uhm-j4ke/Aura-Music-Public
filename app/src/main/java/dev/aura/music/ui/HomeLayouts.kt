@@ -47,7 +47,7 @@ internal fun homeActionInk(): Color = when {
 }
 
 internal fun Playlist.homeItem() = CatalogueItem(id, title, "Playlist", artwork, "Playlists")
-private fun Track.homeItem() = CatalogueItem(id, title, artist, artwork, "Songs", track = this)
+internal fun Track.homeItem() = CatalogueItem(id, title, artist, artwork, "Songs", track = this)
 
 @Composable
 internal fun HomeRule() {
