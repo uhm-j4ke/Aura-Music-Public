@@ -114,4 +114,11 @@ class ImportRulesTest {
         assertEquals(listOf(12450L, 23456L, 62300L), lines.map { it.time })
         assertEquals("Repeated", lines[1].text)
     }
+
+    @Test fun plainTextBeginningWithPkIsNotAnArchive() {
+        val text = "PK Song — First Artist\nSecond — Other Artist"
+        assertEquals(ImportRules.trackList(text), PlaylistFiles.read(text.byteInputStream(), "music.txt").single().recordings)
+        val csv = "PK,Artist\nSecond,Other"
+        assertEquals(ImportRules.trackList(csv), PlaylistFiles.read(csv.byteInputStream(), "music.csv").single().recordings)
+    }
 }

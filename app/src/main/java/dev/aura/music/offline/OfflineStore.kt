@@ -393,13 +393,13 @@ class OfflineStore(private val graph: Graph) {
             val url=dev.aura.music.artwork.artworkAtSize(original,640)!!
             PlaybackHttpClient.instance.newBuilder().callTimeout(10,java.util.concurrent.TimeUnit.SECONDS).build().newCall(okhttp3.Request.Builder().url(url).build()).execute().use { response ->
                 if (!response.isSuccessful) return@use
-                val bytes=response.body?.byteStream()?.use { input ->
+                val bytes=response.body.byteStream().use { input ->
                     val output=java.io.ByteArrayOutputStream(); val buffer=ByteArray(8192)
                     while (output.size() <= 4*1024*1024) {
                         val n=input.read(buffer); if (n<0) break; output.write(buffer,0,n)
                     }
                     output.toByteArray()
-                } ?: return@use
+                }
                 if (bytes.isNotEmpty() && bytes.size <= 4*1024*1024) {
                     val temp=File(cover.parentFile,"cover.part");temp.writeBytes(bytes)
                     java.nio.file.Files.move(temp.toPath(),cover.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,

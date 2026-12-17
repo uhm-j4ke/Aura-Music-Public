@@ -1,8 +1,37 @@
-# Aura Music Player
+# Aura 1.0
 
-Aura is a native music player for Android 8.0 and newer. Stream music, play local files and download tracks for offline listening.
+![Aura 1.0 Music Player for Android](docs/posters/1.0/aura.jpg)
 
-[**Download Aura**](https://github.com/uhm-j4ke/Aura-Music-Public/releases/latest) · [Release history](https://github.com/uhm-j4ke/Aura-Music-Public/releases)
+Stream music, play local files and take your library offline. Build a playlist, let Aura Flow arrange it by sound or edit the transition between any two songs.
+
+[**Download Aura for Android**](https://github.com/uhm-j4ke/Aura-Music-Public/releases/latest) · [Release history](https://github.com/uhm-j4ke/Aura-Music-Public/releases) · Android 8.0 and newer
+
+## Everyday listening
+
+<p align="center">
+  <a href="docs/posters/1.0/discover.jpg"><img src="docs/posters/1.0/discover.jpg" width="24%" alt="Home and Search"></a>
+  <a href="docs/posters/1.0/library.jpg"><img src="docs/posters/1.0/library.jpg" width="24%" alt="Library and offline downloads"></a>
+  <a href="docs/posters/1.0/listening.jpg"><img src="docs/posters/1.0/listening.jpg" width="24%" alt="Synced lyrics and the queue"></a>
+  <a href="docs/posters/1.0/recap.jpg"><img src="docs/posters/1.0/recap.jpg" width="24%" alt="Weekly recap and top artists"></a>
+</p>
+
+Find new music in Your Mix, follow synced lyrics, manage the queue and revisit your week in music. Switch to the official video when one is available.
+
+## The road to 1.0
+
+<p align="center">
+  <a href="docs/posters/1.0/ember.jpg"><img src="docs/posters/1.0/ember.jpg" width="24%" alt="0.14 · Ember library and waveform player"></a>
+  <a href="docs/posters/1.0/folders.jpg"><img src="docs/posters/1.0/folders.jpg" width="24%" alt="0.15 · Playlist folders and custom Home"></a>
+  <a href="docs/posters/1.0/video.jpg"><img src="docs/posters/1.0/video.jpg" width="24%" alt="0.16 · Music and video switching"></a>
+  <a href="docs/posters/1.0/flow.jpg"><img src="docs/posters/1.0/flow.jpg" width="24%" alt="0.17 · Aura Flow and the Mix editor"></a>
+</p>
+
+- **0.14** introduced Ember, its waveform player and a downloads-only mode for saving power.
+- **0.15** added playlist folders, bulk moves, custom Home sections and crossfade.
+- **0.16** brought music videos, fullscreen playback and Data Saver.
+- **0.17** added Aura Flow, beat matching, the Mix editor, Liquid Glass and layouts for landscape phones and tablets.
+
+## Four appearances
 
 <p align="center">
   <a href="docs/posters/classic.webp"><img src="docs/posters/classic.webp" width="24%" alt="Classic with a light library and serif player"></a>
@@ -13,7 +42,10 @@ Aura is a native music player for Android 8.0 and newer. Stream music, play loca
 
 Choose **Classic**, **Pulse**, **Spotify** or **Ember** separately for browsing and playback. Mix styles, customise the dock or fill the player with cover art.
 
-## Features
+<details>
+<summary>Explore playback, playlists and settings</summary>
+
+### Playback and personalisation
 
 - **Playback** — Queue songs, play next, shuffle, repeat, crossfade or set a sleep timer. Control playback over Bluetooth or from the lock screen.
 - **Aura Flow** — Open a saved or smart playlist and tap Aura Flow. Review the queue, preview the blends, then tap Play Flow. Turn off Arrange by sound to keep the original order. Your saved playlist stays intact.
@@ -37,6 +69,8 @@ Choose **Classic**, **Pulse**, **Spotify** or **Ember** separately for browsing 
 Flow checks local audio and downloads when you open it. For online songs, choose **Analyse streams** on an unmetered connection with Data Saver off. Flow reads short samples and caches the measurements on your device for up to seven days. It can use up to 1.5 MiB of sampled audio per stream, plus requests to locate the audio. You can use the results so far or cancel at any time.
 
 Flow keeps manually edited pairs together. It estimates the beat at the end of one track and the start of the next. Where the beats are clear, it adjusts the incoming tempo by up to 8% while preserving pitch. Changing tempos, silence or slow loading can affect timing. Unmatched pairs use fades or natural transitions. **Skip crossfade** in Low energy usage pauses mixing.
+
+</details>
 
 ## Install or update Aura
 

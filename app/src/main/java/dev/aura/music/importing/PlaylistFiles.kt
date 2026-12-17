@@ -44,7 +44,9 @@ internal object PlaylistFiles {
     fun read(input: InputStream, filename: String, checkCancelled: () -> Unit = {}): List<PlaylistImportPreview> {
         val source = BufferedInputStream(input)
         source.mark(4)
-        val zipped = source.read() == 0x50 && source.read() == 0x4b
+        // Match the complete ZIP signature. A plain song title can also begin with “PK”.
+        val zipped = source.read() == 0x50 && source.read() == 0x4b &&
+            ((source.read() shl 8) or source.read()) in setOf(0x0304, 0x0506, 0x0708)
         source.reset()
         if (zipped) return archive(source, checkCancelled)
         val text = decode(readEntry(source, MAX_FILE_BYTES, checkCancelled)!!)

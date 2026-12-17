@@ -116,6 +116,14 @@ class S23Screenshots {
         scan(listOf("Home", "Search", "Library"), large = true, landscape = true)
     }
 
+    @Test fun landscapeDetails() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = device.copy(orientation = ScreenOrientation.LANDSCAPE))
+        scan(SettingsPage.entries.map { "Settings-${it.name}" } + listOf(
+            "Player", "FullCover", "Queue", "Timer", "Lyrics", "Flow", "Downloads", "MoreMenu",
+            "Artist", "Selection", "PairRepeat", "Wheel", "Folder", "Local", "Bulk",
+        ), landscape = true)
+    }
+
     @Test fun tablet() {
         for ((w, h) in listOf(600 to 960, 800 to 1280, 1280 to 800, 1600 to 1000, 450 to 900, 740 to 520)) {
             paparazzi.unsafeUpdateConfig(deviceConfig = device.copy(screenWidth = minOf(w, h), screenHeight = maxOf(w, h),

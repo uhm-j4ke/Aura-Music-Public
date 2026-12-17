@@ -99,8 +99,10 @@ internal fun SettingsScreen(
     var confirmRemoval by remember { mutableStateOf(false) }
     val page = settingsPageForKey(stack.lastOrNull()) ?: SettingsPage.Home
     val pages = rememberSaveableStateHolder()
+    val config = LocalConfiguration.current
+    val previous = settingsParent(stack, wideBrowseWindow(config.screenWidthDp, config.screenHeightDp))
     val back = {
-        if (stack.size <= 1) onBack()
+        if (previous == null) onBack()
         else {
             pages.removeState(stack.last())
             onStackChange(ArrayList(stack.dropLast(1)))
@@ -117,7 +119,6 @@ internal fun SettingsScreen(
     val solidBlack = p[SOLID_BLACK_BACKGROUND] == "true"
     val style = InterfaceStyle.from(p["interfaceStyle"])
     val neutralControls = style == InterfaceStyle.Spotify
-    val previous = settingsPageForKey(stack.getOrNull(stack.lastIndex - 1))
     SettingsWindow(page, artwork, light, motion, back, pages, previous, stack.size,
         solidBlack = solidBlack, neutralControls = neutralControls, appStyle = style,
         background = if (lowPower) AppBackground.Solid else appBackground(p, style),
@@ -249,6 +250,15 @@ internal fun SettingsScreen(
 private data class SettingsDestination(val page: SettingsPage, val depth: Int)
 private fun settingsPageForKey(key: String?): SettingsPage? =
     if (key == "Diagnostics") SettingsPage.Management else SettingsPage.entries.firstOrNull { it.name == key }
+
+// Rotating a phone with Playback open makes Home display the same detail. Back must
+// leave Settings in that case, including the predictive gesture's preview target.
+internal fun settingsParent(stack: List<String>, split: Boolean): SettingsPage? {
+    val parent = settingsPageForKey(stack.getOrNull(stack.lastIndex - 1))
+    if (split && parent == SettingsPage.Home && stack.lastOrNull() == SettingsPage.Playback.name) return null
+    return parent
+}
+
 private val LocalSettingsAppearance = staticCompositionLocalOf<InterfaceStyle?> { null }
 
 internal val LocalNeutralSettingsControls = staticCompositionLocalOf { false }

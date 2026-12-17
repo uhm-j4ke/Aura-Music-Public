@@ -167,4 +167,21 @@ class SettingsNavigationTest {
         paparazzi.gif(view, name = "settings-navigation", start = 0, end = 3800, fps = 10)
         assertTrue("Settings interaction finished", done)
     }
+
+    @Test fun rotatingPlaybackSkipsTheDuplicateRootPaneButPreservesOtherRoutes() {
+        val route = listOf("Home", "Playback")
+        assertEquals(SettingsPage.Home, settingsParent(route, split = false))
+        assertNull(settingsParent(route, split = true))
+        assertNull(settingsParent(listOf("Player"), split = true))
+        assertEquals(SettingsPage.Home, settingsParent(listOf("Home", "Appearance"), split = true))
+        assertEquals(SettingsPage.Appearance, settingsParent(listOf("Home", "Appearance", "Dock"), split = true))
+        assertEquals(SettingsPage.Management, settingsParent(listOf("Diagnostics", "LowEnergy"), split = true))
+    }
+
+    @Test fun notificationPromptDoesNotRepeatAfterRotationOrLeavingUltraPower() {
+        assertTrue(shouldAskNotifications(33, false, emptyMap()))
+        assertFalse(shouldAskNotifications(32, false, emptyMap()))
+        assertFalse(shouldAskNotifications(34, true, emptyMap()))
+        assertFalse(shouldAskNotifications(34, false, mapOf(NOTIFICATIONS_ASKED to "true")))
+    }
 }

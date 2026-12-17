@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,6 +39,11 @@ import dev.aura.music.importing.*
 import dev.aura.music.provider.*
 import kotlin.math.*
 import kotlinx.coroutines.*
+
+internal const val NOTIFICATIONS_ASKED = "notificationPermissionAsked"
+
+internal fun shouldAskNotifications(api: Int, granted: Boolean, prefs: Map<String, String>): Boolean =
+    api >= 33 && !granted && prefs[NOTIFICATIONS_ASKED] != "true"
 
 private data class TrackOptions(val track: Track, val entry: Entry? = null)
 
@@ -182,8 +189,13 @@ fun Aura(vm: MainViewModel) {
         val notificationPermission =
             rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
         LaunchedEffect(Unit) {
-            if (Build.VERSION.SDK_INT >= 33)
-                notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            if (Build.VERSION.SDK_INT >= 33 && prefs[NOTIFICATIONS_ASKED] != "true") {
+                val permission = android.Manifest.permission.POST_NOTIFICATIONS
+                val granted = context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                // Returning from Ultra low power or rotating must not repeat a declined request.
+                vm.set(NOTIFICATIONS_ASKED, "true")
+                if (shouldAskNotifications(Build.VERSION.SDK_INT, granted, prefs)) notificationPermission.launch(permission)
+            }
         }
         LaunchedEffect(vm) {
             vm.notices.collect { n ->
@@ -415,7 +427,7 @@ fun Aura(vm: MainViewModel) {
                                             details is BrowsingPage.Collection ->
                                                 CollectionScreen(vm, details, scroll, onBack, { trackOptions = TrackOptions(it) }, onOpen)
                                             route == SMART_PLAYLISTS_ROUTE || route?.startsWith(SMART_PLAYLIST_ROUTE) == true ->
-                                                SmartPlaylistsScreen(vm, route?.takeIf { it.startsWith(SMART_PLAYLIST_ROUTE) }
+                                                SmartPlaylistsScreen(vm, route.takeIf { it.startsWith(SMART_PLAYLIST_ROUTE) }
                                                     ?.removePrefix(SMART_PLAYLIST_ROUTE), scroll, onBack,
                                                     { id -> history.open(destination.tab, "$SMART_PLAYLIST_ROUTE$id") },
                                                     { trackOptions = TrackOptions(it) })
@@ -515,7 +527,7 @@ fun Aura(vm: MainViewModel) {
                         vm.like(t)
                         trackOptions = null
                     }
-                    MenuAction(Icons.Rounded.PlaylistAdd, "Add to playlist") {
+                    MenuAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist") {
                         addTrack = t
                         trackOptions = null
                     }
@@ -530,13 +542,14 @@ fun Aura(vm: MainViewModel) {
                         shareArtworkTrack = t
                         trackOptions = null
                     }
-                    if (entry != null) {
+                    val moves = remember(entries, entry) { entry?.let { playlistMoves(entries, it) } }
+                    if (entry != null && moves != null) {
                         HorizontalDivider()
-                        MenuAction(Icons.Rounded.KeyboardArrowUp, "Move up in playlist") {
+                        if (moves.up) MenuAction(Icons.Rounded.KeyboardArrowUp, "Move up in playlist") {
                             vm.moveEntry(entry, -1)
                             trackOptions = null
                         }
-                        MenuAction(Icons.Rounded.KeyboardArrowDown, "Move down in playlist") {
+                        if (moves.down) MenuAction(Icons.Rounded.KeyboardArrowDown, "Move down in playlist") {
                             vm.moveEntry(entry, 1)
                             trackOptions = null
                         }
@@ -562,7 +575,7 @@ fun Aura(vm: MainViewModel) {
                     LazyColumn(Modifier.weight(1f, fill = false)) {
                         if (playlists.isEmpty()) item { Text("There are no playlists yet.", color = Muted) }
                         items(playlists, key = { it.id }) { playlist ->
-                            MenuAction(Icons.Rounded.QueueMusic, playlist.title) {
+                            MenuAction(Icons.AutoMirrored.Rounded.QueueMusic, playlist.title) {
                                 vm.addToPlaylist(playlist, t)
                                 addTrack = null
                             }

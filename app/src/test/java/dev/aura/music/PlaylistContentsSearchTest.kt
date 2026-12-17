@@ -30,6 +30,8 @@ import dev.aura.music.ui.LocalMotionStyle
 import dev.aura.music.ui.MotionStyle
 import dev.aura.music.ui.PlaylistSearchViewport
 import dev.aura.music.ui.PlaylistToolbar
+import dev.aura.music.ui.PlaylistMoves
+import dev.aura.music.ui.playlistMoves
 import dev.aura.music.ui.orderedPlayableEntries
 import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
@@ -39,6 +41,19 @@ import org.junit.Test
 
 class PlaylistContentsSearchTest {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+
+    @Test fun moveMenuFollowsLiveEntryOrderEvenWithGapsAndRepeats() {
+        val one = Entry("one", "p", 3, "a", "Title", "Artist")
+        val two = one.copy(id = "two", position = 5)
+        val three = one.copy(id = "three", position = 9)
+        val outside = one.copy(id = "outside", position = 4, playlistId = "q")
+        val all = listOf(one, outside, two, three)
+        assertEquals(PlaylistMoves(false, true), playlistMoves(all, one))
+        assertEquals(PlaylistMoves(true, true), playlistMoves(all, two))
+        assertEquals(PlaylistMoves(true, false), playlistMoves(all, three))
+        assertEquals(PlaylistMoves(false, false), playlistMoves(all, outside))
+        assertEquals(null, playlistMoves(all - two, two))
+    }
 
     @Test fun matchesStoredMetadataAndPreservesRepeatedRecordings() {
         val first = Entry(id = "first", playlistId = "mix", position = 0, trackId = "one",
@@ -56,8 +71,11 @@ class PlaylistContentsSearchTest {
             orderedPlayableEntries(rows.reversed(), mapOf("one" to track)))
     }
 
-    @Test fun landscapeSwipesScrollAndTheSearchButtonPreservesPosition() {
-        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(
+    @Test fun landscapeSwipesScrollAndTheSearchButtonPreservesPosition() = verifyScroll(wide = true)
+    @Test fun closingPortraitSearchAllowsScrollingFromTheCover() = verifyScroll(wide = false)
+
+    private fun verifyScroll(wide: Boolean) {
+        if (wide) paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(
             orientation = com.android.resources.ScreenOrientation.LANDSCAPE))
         val view = ComposeView(paparazzi.context)
         var done = false
@@ -65,7 +83,7 @@ class PlaylistContentsSearchTest {
             val root = LocalView.current as RootForTest
             val state = rememberLazyListState()
             MaterialTheme {
-                CompositionLocalProvider(LocalLandscapeBrowse provides true) {
+                CompositionLocalProvider(LocalLandscapeBrowse provides wide, LocalInterfaceMotion provides false) {
                     PlaylistSearchViewport(state, toolbar = { PlaylistToolbar({}, it) }) { scroll, _ ->
                         LazyColumn(Modifier.fillMaxSize(), state = scroll) {
                             items(40) { Text("Track $it", Modifier.height(54.dp)) }
@@ -95,6 +113,10 @@ class PlaylistContentsSearchTest {
                 delay(300)
                 val search = "Search this playlist"
                 val initial = button(search)
+                if (!wide) {
+                    tap(search)
+                    tap("Close playlist search")
+                }
                 touch(MotionEvent.ACTION_DOWN, view.width * .45f, view.height * .8f)
                 for (i in 1..5) {
                     delay(65)
@@ -104,17 +126,21 @@ class PlaylistContentsSearchTest {
                 touch(MotionEvent.ACTION_UP, view.width * .45f, view.height * .3f)
                 delay(350)
                 assertTrue(state.firstVisibleItemIndex > 0)
-                assertEquals(initial, button(search))
-                val index = state.firstVisibleItemIndex
-                tap(search)
-                tap("Close playlist search")
-                assertEquals(initial, button(search))
-                assertEquals(index, state.firstVisibleItemIndex)
+                assertTrue("Search reopened during scroll",
+                    find(root.semanticsOwner.unmergedRootSemanticsNode, "Close playlist search") == null)
+                if (wide) {
+                    assertEquals(initial, button(search))
+                    val index = state.firstVisibleItemIndex
+                    tap(search)
+                    tap("Close playlist search")
+                    assertEquals(initial, button(search))
+                    assertEquals(index, state.firstVisibleItemIndex)
+                }
                 done = true
             }
         }
-        paparazzi.gif(view, name = "landscape-search", start = 0, end = 2000, fps = 16)
-        assertTrue("Landscape search opened only by tapping and returned to the same track", done)
+        paparazzi.gif(view, name = if (wide) "landscape-search" else "portrait-dismiss-scroll", start = 0, end = 2400, fps = 16)
+        assertTrue("Playlist search and scroll sequence completed", done)
     }
 
     @Test fun oneUpwardSwipeRevealsSearchEvenWhenPlaylistFitsOnScreen() {

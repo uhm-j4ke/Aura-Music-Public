@@ -22,6 +22,20 @@ import dev.aura.music.QueueEntry
 import dev.aura.music.data.*
 import dev.aura.music.home.MIX_EXCLUDED_PLAYLIST
 
+internal data class PlaylistMoves(val up: Boolean, val down: Boolean)
+
+// The DAO orders entries by position across all playlists. Gaps are normal after deletion.
+internal fun playlistMoves(entries: List<Entry>, target: Entry): PlaylistMoves? {
+    var before = false
+    var found = false
+    for (entry in entries) {
+        if (entry.playlistId != target.playlistId) continue
+        if (found) return PlaylistMoves(before, true)
+        if (entry.id == target.id) found = true else before = true
+    }
+    return if (found) PlaylistMoves(before, false) else null
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlaylistToolsHost(

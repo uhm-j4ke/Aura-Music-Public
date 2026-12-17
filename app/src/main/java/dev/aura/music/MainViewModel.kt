@@ -271,7 +271,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var lyricError by mutableStateOf<String?>(null)
         private set
 
-    var sharedImportText by mutableStateOf<String?>(null)
+    internal var importDraft by mutableStateOf<String?>(null)
+    private var incomingImportText by mutableStateOf<String?>(null)
+    var sharedImportText: String?
+        get() = incomingImportText
+        set(value) {
+            incomingImportText = value
+            importDraft = null
+        }
 
     internal var importPreviews by mutableStateOf<List<PlaylistImportPreview>>(emptyList())
         private set
@@ -1258,9 +1265,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     internal fun exportLibrary(uri: Uri) = backupTask {
         val backup = graph.db.captureLibraryBackup(graph.preferences.values.first())
         withContext(Dispatchers.IO) {
+            val bytes = backup.exportBytes()
             val output = graph.app.contentResolver.openOutputStream(uri, "wt")
                 ?: error("Could not save the backup to this location.")
-            output.use(backup::writeTo)
+            output.use { it.write(bytes) }
         }
         notify("Library backup saved")
     }
@@ -1292,8 +1300,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 .filter(String::isNotBlank).distinct().joinToString("\n")
                         }
                     }
-                    val restored = dev.aura.music.ui.restoreDockChoice(backup.settings)
-                    graph.preferences.setAll(if (merge) restored - LIBRARY_PIN_SETTING else restored)
+                    val restored = if (merge) withContext(Dispatchers.Default) {
+                        backup.mergeSettings(graph.preferences.values.first())
+                    } else backup.settings
+                    graph.preferences.setAll(dev.aura.music.ui.restoreDockChoice(restored))
                     graph.preferences.migratePlayerAppearance()
                 } catch (_: Exception) {
                     notify("The library was restored. Settings could not be applied.")

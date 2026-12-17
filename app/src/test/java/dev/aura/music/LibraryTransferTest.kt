@@ -2,6 +2,13 @@ package dev.aura.music
 
 import dev.aura.music.data.*
 import dev.aura.music.importing.ImportRules
+import dev.aura.music.playback.AudioQualitySetting
+import dev.aura.music.playback.CROSSFADE_SECONDS
+import dev.aura.music.playback.DATA_SAVER
+import dev.aura.music.playback.MixTransition
+import dev.aura.music.playback.PlaylistMix
+import dev.aura.music.playback.playlistMixKey
+import dev.aura.music.ui.OFFLINE_BACKUP_ID
 import dev.aura.music.ui.LocalGrouping
 import dev.aura.music.ui.localAudioGroups
 import java.io.ByteArrayOutputStream
@@ -27,6 +34,10 @@ class LibraryTransferTest {
                 LIBRARY_PIN_SETTING to "road-trip\nmissing"),
         )
         val bytes = ByteArrayOutputStream().also(raw::writeTo).toByteArray()
+        val written = bytes.decodeToString()
+        assertFalse(written.contains("content://"))
+        assertFalse(written.contains("accountToken"))
+        assertFalse(written.contains("token=private"))
         val read = readLibraryBackup(bytes.inputStream())
         assertEquals(listOf(first, repeat), read.entries)
         assertEquals(raw.likes, read.likes)
@@ -79,5 +90,71 @@ class LibraryTransferTest {
         assertEquals(mapOf("Evening" to listOf(local)), localAudioGroups(listOf(local), LocalGrouping.Albums, emptyMap()))
         assertEquals(mapOf("Music/Evening" to listOf(local)),
             localAudioGroups(listOf(local), LocalGrouping.Folders, mapOf(local.id to "Music/Evening")))
+    }
+
+    @Test fun backupRetainsPowerAndQualityChoicesWithoutDeviceOnlyFlags() {
+        val settings = mapOf(
+            LOW_ENERGY_USAGE to "true", LOW_ENERGY_VIDEO to "false", LOW_ENERGY_STREAMING to "true",
+            LOW_ENERGY_CROSSFADE to "false", LOW_ENERGY_PROGRESS to "true", LOW_ENERGY_SEARCH to "true",
+            LOW_ENERGY_VISUALS to "false", LOW_ENERGY_SMART_DOWNLOADS to "true", LOW_ENERGY_DISCOVERY to "false",
+            DATA_SAVER to "true", CROSSFADE_SECONDS to "6",
+            AudioQualitySetting.Wifi.key to "HIGHEST", AudioQualitySetting.Mobile.key to "LOW",
+            AudioQualitySetting.Download.key to "HIGH",
+        )
+        val backup = LibraryBackup(playlists = listOf(playlist), entries = emptyList(), tracks = emptyList(),
+            likes = emptyList(), settings = settings + (ULTRA_LOW_POWER to "true"))
+        assertEquals(settings, readLibraryBackup(backup.exportBytes().inputStream()).settings)
+        assertTrue(portableLibrarySettings(mapOf(DATA_SAVER to "yes", LOW_ENERGY_SEARCH to "enabled",
+            AudioQualitySetting.Download.key to "MAX", CROSSFADE_SECONDS to "999")).isEmpty())
+    }
+
+    @Test fun unresolvedLocalRowsRetainTagsForRetryAfterImportingTheAudio() {
+        val track = Track("local-original", "Moon", "Artist", "Live", 123_000)
+        val row = first.copy(trackId = track.id, title = track.title, artist = track.artist, status = "Matched")
+        val missing = row.restoredRow(BackupTrack(track, true), null)
+        assertNull(missing.trackId)
+        assertEquals(MISSING_LOCAL_STATUS, missing.status)
+        assertEquals(track.album, missing.album)
+        assertEquals(track.duration, missing.duration)
+        val right = track.copy(id = "different-id", source = "content://device/right")
+        val other = right.copy(id = "other", album = "Studio", source = "content://device/other")
+        val matches = LocalTrackMatches(listOf(right, other))
+        assertEquals(right, matches.find(missing.title, missing.artist, missing.album, missing.duration))
+        assertEquals(missing, missing.restoredRow(null, null))
+        assertEquals("Matched", row.restoredRow(BackupTrack(track, true), right.id).status)
+    }
+
+    @Test fun restoreRejectsVirtualPlaylistIdsThatCollideWithBuiltInRows() {
+        for (id in listOf(LIKED_PLAYLIST_ID, OFFLINE_BACKUP_ID)) {
+            val backup = LibraryBackup(playlists = listOf(playlist.copy(id = id)), entries = emptyList(),
+                tracks = emptyList(), likes = emptyList(), settings = emptyMap())
+            assertThrows(IllegalArgumentException::class.java) {
+                readLibraryBackup(backup.exportBytes().inputStream())
+            }
+        }
+    }
+
+    @Test fun playlistMixRestoresRepeatedRecordingsAndFiltersUnrelatedEntries() {
+        val mix = PlaylistMix(enabled = true, default = MixTransition(4))
+            .edit(first.id, repeat.id, MixTransition(8))
+            .edit(first.id, "deleted", MixTransition(3))
+        val key = playlistMixKey(playlist.id)
+        val backup = LibraryBackup(playlists = listOf(playlist), entries = listOf(first, repeat),
+            tracks = listOf(BackupTrack(song, false)), likes = emptyList(),
+            settings = mapOf(key to mix.encode(), playlistMixKey("unrelated") to mix.encode()))
+        val restored = readLibraryBackup(backup.exportBytes().inputStream())
+        assertEquals(setOf(key), restored.settings.keys)
+        assertEquals(mix.edit(first.id, "deleted", null), PlaylistMix.read(restored.settings[key]))
+        val existing = PlaylistMix(enabled = false, default = MixTransition(3))
+            .edit(first.id, repeat.id, MixTransition(2))
+        val merged = restored.mergeSettings(mapOf(key to existing.encode()))
+        assertEquals(existing, PlaylistMix.read(merged[key]))
+        val noEdits = PlaylistMix(enabled = false, default = MixTransition(6))
+        val added = PlaylistMix.read(restored.mergeSettings(mapOf(key to noEdits.encode()))[key])
+        assertEquals(noEdits.edit(first.id, repeat.id, MixTransition(8)), added)
+        val invalid = backup.copy(settings = mapOf(key to mix.copy(default = MixTransition(99)).encode()))
+        assertTrue(readLibraryBackup(invalid.exportBytes().inputStream()).settings.isEmpty())
+        val malformed = backup.copy(settings = mapOf(key to "broken"))
+        assertTrue(readLibraryBackup(malformed.exportBytes().inputStream()).settings.isEmpty())
     }
 }

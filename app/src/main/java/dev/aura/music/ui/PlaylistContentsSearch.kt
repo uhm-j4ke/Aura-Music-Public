@@ -109,8 +109,14 @@ internal fun PlaylistSearchViewport(
     val profile = auraMotionProfile()
     val focus = LocalFocusManager.current
     val threshold = with(LocalDensity.current) { 28.dp.toPx() }
-    val reveal = { expanded = true }
+    val requester = remember { FocusRequester() }
+    var focusOnOpen by remember { mutableStateOf(false) }
+    val reveal = {
+        focusOnOpen = true
+        expanded = true
+    }
     val dismiss = {
+        focusOnOpen = false
         focus.clearFocus()
         query = ""
         revealOnSwipe = false
@@ -126,15 +132,21 @@ internal fun PlaylistSearchViewport(
                 if (openingGesture && expanded) return Offset(0f, available.y)
                 if (expanded) return Offset.Zero
                 val atCover = state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0
-                if (atCover) revealOnSwipe = true
-                if (!revealOnSwipe) return Offset.Zero
+                // Closing search at the cover must let the next swipe scroll the songs.
+                // Only arm the gesture again when scrolling back towards the cover.
+                if (!atCover) {
+                    if (available.y > 0) revealOnSwipe = true
+                    distance = 0f
+                    return Offset.Zero
+                }
+                if (!revealOnSwipe && state.canScrollForward) return Offset.Zero
                 distance = (distance - available.y).coerceAtLeast(0f)
                 if (distance >= threshold) {
-                    openingGesture = atCover
-                    reveal()
+                    openingGesture = true
+                    expanded = true
                 }
                 // Keep the cover visible while the first swipe opens the inline field.
-                if (atCover && available.y < 0) return Offset(0f, available.y)
+                if (available.y < 0) return Offset(0f, available.y)
                 return Offset.Zero
             }
 
@@ -174,7 +186,6 @@ internal fun PlaylistSearchViewport(
                             contentAlignment = Alignment.TopCenter) {
                             if (!expanded) toolbar(reveal)
                             else {
-                                val requester = remember { FocusRequester() }
                                 PlaylistPill {
                                     IconButton(dismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close playlist search") }
                                     BrowseSearchField(query, "Search in playlist", {
@@ -208,7 +219,11 @@ internal fun PlaylistSearchViewport(
                 BrowseSearchField(query, "Search in playlist", { value ->
                     query = value
                     results.requestScrollToItem(0)
-                }, Modifier.weight(1f))
+                }, Modifier.weight(1f).focusRequester(requester))
+                if (focusOnOpen && active && expanded) LaunchedEffect(Unit) {
+                    requester.requestFocus()
+                    focusOnOpen = false
+                }
                 IconButton(dismiss, Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.KeyboardArrowUp, "Close playlist search")
                 }

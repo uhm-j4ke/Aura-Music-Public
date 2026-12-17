@@ -7,11 +7,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,10 +25,11 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun ImportSheet(vm: MainViewModel, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
-    var text by remember(vm.sharedImportText) { mutableStateOf(vm.sharedImportText.orEmpty()) }
+    // The draft can be megabytes long. Keep it in the retained model, out of saved-instance state.
+    val text = vm.importDraft ?: vm.sharedImportText.orEmpty()
     val isSpotifyLink = remember(text) { PlaylistFiles.containsSpotifyLink(text) }
     val previews = vm.importPreviews
-    var selectedIndex by remember(previews) { mutableIntStateOf(0) }
+    var selectedIndex by rememberSaveable(previews) { mutableIntStateOf(0) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(vm::previewImportFile)
     }
@@ -64,7 +68,7 @@ internal fun ImportSheet(vm: MainViewModel, onDismiss: () -> Unit, onOpen: (Stri
                             }
                         }
                     }
-                    ImportPreviewDetails(previews[selectedIndex], vm::clearImportPreview, vm::importPlaylist)
+                    ImportPreviewDetails(previews.getOrElse(selectedIndex) { previews.first() }, vm::clearImportPreview, vm::importPlaylist)
                 }
                 else -> {
                     if (isSpotifyLink) SpotifyLinkHelp()
@@ -78,11 +82,11 @@ internal fun ImportSheet(vm: MainViewModel, onDismiss: () -> Unit, onOpen: (Stri
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (isSpotifyLink) {
-                        BrowseButton("Use a different track list", { text = "" }, style = BrowseButtonStyle.Text)
+                        BrowseButton("Use a different track list", { vm.importDraft = "" }, style = BrowseButtonStyle.Text)
                     } else {
                         OutlinedTextField(
                             text,
-                            onValueChange = { text = it },
+                            onValueChange = { vm.importDraft = it },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 220.dp),
                             label = { Text("Paste track list") },
                             placeholder = { Text("Title — Artist, one per line") },
@@ -149,7 +153,7 @@ internal fun SourceDialog(vm: MainViewModel, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("Add an audio source") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChoiceStrip("Audio source", listOf("HTTPS audio", "Audius"), if (audius) "Audius" else "HTTPS audio",
                     onSelect = { if (!loading) { audius = it == "Audius"; error = null } })
                 if (audius) {
@@ -159,8 +163,13 @@ internal fun SourceDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     OutlinedTextField(url, { url = it }, label = { Text("Direct HTTPS audio URL") })
                     OutlinedTextField(title, { title = it }, label = { Text("Title") })
                     OutlinedTextField(artist, { artist = it }, label = { Text("Artist") })
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(allowed, { allowed = it })
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .toggleable(allowed, role = Role.Checkbox) { allowed = it },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Checkbox(allowed, onCheckedChange = null)
                         Text("This source permits me to save its audio offline.", fontSize = 13.sp)
                     }
                 }

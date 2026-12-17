@@ -1,6 +1,24 @@
 package dev.aura.music.data
 
 import androidx.room.withTransaction
+import dev.aura.music.LOW_ENERGY_CROSSFADE
+import dev.aura.music.LOW_ENERGY_DISCOVERY
+import dev.aura.music.LOW_ENERGY_PROGRESS
+import dev.aura.music.LOW_ENERGY_SEARCH
+import dev.aura.music.LOW_ENERGY_SMART_DOWNLOADS
+import dev.aura.music.LOW_ENERGY_STREAMING
+import dev.aura.music.LOW_ENERGY_USAGE
+import dev.aura.music.LOW_ENERGY_VIDEO
+import dev.aura.music.LOW_ENERGY_VISUALS
+import dev.aura.music.playback.AudioQualitySetting
+import dev.aura.music.playback.CROSSFADE_SECONDS
+import dev.aura.music.playback.DATA_SAVER
+import dev.aura.music.playback.PlaylistMix
+import dev.aura.music.playback.MixTransition
+import dev.aura.music.playback.playlistMixKey
+import dev.aura.music.playback.audioQualityChoices
+import dev.aura.music.playback.crossfadeChoices
+import dev.aura.music.ui.OFFLINE_BACKUP_ID
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -32,13 +50,17 @@ private const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
 private val backupJson = Json { encodeDefaults = true }
 private val videoId = Regex("[A-Za-z0-9_-]{11}")
 private val portableColours = setOf(dev.aura.music.ui.BROWSE_COLOUR, dev.aura.music.ui.DOCK_COLOUR, dev.aura.music.ui.BUTTON_COLOUR)
+// Ultra low power is device-specific: the receiving device may have no downloaded music.
 private val portableBooleans = setOf(
+    DATA_SAVER, LOW_ENERGY_USAGE, LOW_ENERGY_VISUALS, LOW_ENERGY_PROGRESS, LOW_ENERGY_STREAMING,
+    LOW_ENERGY_VIDEO, LOW_ENERGY_CROSSFADE, LOW_ENERGY_SMART_DOWNLOADS, LOW_ENERGY_DISCOVERY, LOW_ENERGY_SEARCH,
     dev.aura.music.ui.SIMPLE_INTERFACE, dev.aura.music.ui.LANDSCAPE_MINIMISE, dev.aura.music.ui.PILL_PLAYER, dev.aura.music.ui.LIQUID_GLASS,
     "coverPhotoBackground", "fullCoverBackground", "spotifyLiveBlur", "dockMinimised", "vibrantDockBlur",
     "solidBlackBackground", "reducedMotion", "predictedSwipe", "infinitePlayback", "offlineOnly", "wifiOnly", "smartDownloads",
     dev.aura.music.ui.STAGGERED_ENTRANCES, dev.aura.music.ui.SCROLL_STAGGERED_ENTRANCES,
 ) + dev.aura.music.ui.InterfaceStyle.available.map { dev.aura.music.ui.songOutlineKey(it) }
 private val portableChoices = mapOf(
+    CROSSFADE_SECONDS to crossfadeChoices.map { it.toString() }.toSet(),
     "theme" to setOf("Light", "Dark"),
     "appBackground:Classic" to setOf("Solid", "ArtworkBlur"),
     "appBackground:Spotify" to setOf("Solid", "ArtworkBlur"),
@@ -67,7 +89,9 @@ private val portableChoices = mapOf(
     "spotifyPlaylistView" to setOf("Grid", "List"),
     "libraryPlaylistSort" to setOf("Recent", "Title", "ReverseTitle"),
     "libraryLocalSort" to setOf("Recent", "Title", "ReverseTitle"),
-) + dev.aura.music.ui.InterfaceStyle.available.associate {
+) + AudioQualitySetting.entries.associate { setting ->
+    setting.key to audioQualityChoices.values.map { it.name }.toSet()
+} + dev.aura.music.ui.InterfaceStyle.available.associate {
     "landscape:${dev.aura.music.ui.libraryViewPreference(it)}" to setOf("Grid", "List")
 }
 private val portableNumbers = mapOf(
@@ -93,6 +117,56 @@ internal fun portableLibrarySettings(values: Map<String, String>, playlistIds: S
     } + values[LIBRARY_PIN_SETTING]?.lineSequence()?.filter(playlistIds::contains)?.distinct()
         ?.joinToString("\n")?.let { mapOf(LIBRARY_PIN_SETTING to it) }.orEmpty()
 
+private fun MixTransition.validForRestore() =
+    seconds in -1..12 && midpoint in 10..90 && bars in 0..8 && bpm in 60..200 &&
+        beatShiftMs in -450..450 && (tempoRatio == 0f || tempoRatio in .92f..1.08f)
+
+// Mix keys refer to playlist entries, not recordings. Keep repeats and non-adjacent
+// pairs after reordering, but never import settings for unrelated playlists.
+private fun portableMixSettings(
+    settings: Map<String, String>, playlistIds: Set<String>, entries: List<Entry>,
+): Map<String, String> {
+    val ids = entries.groupBy({ it.playlistId }, { it.id })
+    return buildMap {
+        for (playlist in playlistIds) {
+            val key = playlistMixKey(playlist)
+            val raw = settings[key]?.takeIf { it.isNotBlank() } ?: continue
+            val mix = try {
+                Json.decodeFromString<PlaylistMix>(raw)
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+            if (!mix.default.validForRestore()) continue
+            val allowed = ids[playlist].orEmpty().toHashSet()
+            val pairs = mix.overrides.filter { (pair, transition) ->
+                if (!transition.validForRestore()) return@filter false
+                val length = pair.substringBefore(':').toIntOrNull() ?: return@filter false
+                val joined = pair.substringAfter(':', "")
+                length in 1 until joined.length && joined.take(length) in allowed && joined.drop(length) in allowed
+            }
+            put(key, mix.copy(overrides = pairs).encode())
+        }
+    }
+}
+
+private fun LibraryBackup.portableSettings(): Map<String, String> {
+    val ids = playlists.mapTo(hashSetOf()) { it.id }
+    return portableLibrarySettings(settings, ids) + portableMixSettings(settings, ids, entries)
+}
+
+// Restore missing transitions while keeping newer edits already on this device.
+internal fun LibraryBackup.mergeSettings(current: Map<String, String>): Map<String, String> {
+    val values = (settings - LIBRARY_PIN_SETTING).toMutableMap()
+    for (playlist in playlists) {
+        val key = playlistMixKey(playlist.id)
+        val incoming = values[key] ?: continue
+        val saved = current[key]?.takeIf { it.isNotBlank() } ?: continue
+        val local = PlaylistMix.read(saved)
+        values[key] = local.copy(overrides = PlaylistMix.read(incoming).overrides + local.overrides).encode()
+    }
+    return values
+}
+
 // These hosts serve public catalogue thumbnails. Reject query strings, credentials and device paths.
 private fun portableArtwork(source: String?): String? {
     val uri = source?.let { runCatching { URI(it) }.getOrNull() } ?: return null
@@ -107,11 +181,19 @@ private fun BackupTrack.portable() = copy(track = track.copy(source = null, artw
 
 private fun Playlist.portable() = copy(artwork = portableArtwork(artwork), sourceLink = null)
 
-internal fun LibraryBackup.writeTo(output: OutputStream) {
-    val data = backupJson.encodeToString(this).encodeToByteArray()
-    require(data.size <= MAX_BACKUP_BYTES) { "This library is too large for an Aura backup file." }
-    output.write(data)
+// Encode and validate before opening a document in truncate mode.
+internal fun LibraryBackup.exportBytes(): ByteArray {
+    val portable = copy(
+        playlists = playlists.map { it.portable() },
+        tracks = tracks.map { it.portable() },
+        settings = portableSettings(),
+    )
+    val bytes = backupJson.encodeToString(portable).encodeToByteArray()
+    require(bytes.size <= MAX_BACKUP_BYTES) { "This library is too large for an Aura backup file." }
+    return bytes
 }
+
+internal fun LibraryBackup.writeTo(output: OutputStream) = output.write(exportBytes())
 
 internal fun readLibraryBackup(input: InputStream, checkCancelled: () -> Unit = {}): LibraryBackup {
     val bytes = ByteArrayOutputStream()
@@ -134,7 +216,8 @@ internal fun readLibraryBackup(input: InputStream, checkCancelled: () -> Unit = 
     require(backup.format == "dev.aura.music.library" && backup.version == 1) { "This Aura backup format is unsupported." }
     val playlistIds = backup.playlists.map { it.id }.toSet()
     val trackIds = backup.tracks.map { it.track.id }.toSet()
-    require(playlistIds.size == backup.playlists.size && LIKED_PLAYLIST_ID !in playlistIds &&
+    require(playlistIds.size == backup.playlists.size &&
+        LIKED_PLAYLIST_ID !in playlistIds && OFFLINE_BACKUP_ID !in playlistIds &&
         trackIds.size == backup.tracks.size && backup.entries.distinctBy { it.id }.size == backup.entries.size &&
         backup.playlists.all { it.id.isNotBlank() && it.title.isNotBlank() } &&
         backup.tracks.all { it.track.id.isNotBlank() && (it.local || videoId.matches(it.track.id)) } &&
@@ -145,7 +228,7 @@ internal fun readLibraryBackup(input: InputStream, checkCancelled: () -> Unit = 
     return backup.copy(
         playlists = backup.playlists.map { it.portable() },
         tracks = backup.tracks.map { it.portable() },
-        settings = portableLibrarySettings(backup.settings, playlistIds),
+        settings = backup.portableSettings(),
     )
 }
 
@@ -164,7 +247,7 @@ internal suspend fun LibraryDb.captureLibraryBackup(settings: Map<String, String
             if (row.trackId == null || row.trackId in trackIds) row
             else row.copy(trackId = null, status = "Pending", confidence = 0.0)
         }, likes = likes.filter { it in trackIds }, tracks = tracks,
-        settings = portableLibrarySettings(settings, playlistIds))
+        settings = portableLibrarySettings(settings, playlistIds) + portableMixSettings(settings, playlistIds, entries))
 }
 
 private fun localTags(title: String, artist: String, album: String) =
@@ -181,9 +264,23 @@ internal class LocalTrackMatches(tracks: List<Track>) {
         }?.singleOrNull()
 }
 
+// A playlist entry may only contain title/artist. If the file is missing at restore time,
+// retain the full backup metadata so Retry can still distinguish albums and recordings later.
+internal fun Entry.restoredRow(original: BackupTrack?, resolvedId: String?): Entry = when {
+    resolvedId != null -> copy(trackId = resolvedId, status = "Matched")
+    original?.local == true -> copy(
+        trackId = null, status = MISSING_LOCAL_STATUS, confidence = 0.0,
+        title = original.track.title, artist = original.track.artist, album = original.track.album,
+        duration = original.track.duration, isrc = original.track.isrc ?: isrc,
+    )
+    status == "Matched" -> copy(trackId = null, status = "Pending", confidence = 0.0)
+    else -> this
+}
+
 internal suspend fun LibraryDb.restoreLibrary(backup: LibraryBackup, merge: Boolean) = withTransaction {
     val dao = library()
     val matches = LocalTrackMatches(dao.allTracks())
+    val original = backup.tracks.associateBy { it.track.id }
     val resolved = backup.tracks.associate { (track, local) ->
         track.id to if (local) matches.find(track.title, track.artist, track.album, track.duration, track.id)?.id else track.id
     }
@@ -204,17 +301,13 @@ internal suspend fun LibraryDb.restoreLibrary(backup: LibraryBackup, merge: Bool
         var position = (currentByPlaylist[playlist.id]?.maxOfOrNull { it.position } ?: -1) + 1
         for (row in incomingByPlaylist[playlist.id].orEmpty().sortedBy { it.position }) {
             val trackId = row.trackId?.let(resolved::get)
-            val incoming = row.copy(trackId = trackId, status = when {
-                row.trackId != null && trackId == null -> MISSING_LOCAL_STATUS
-                trackId != null -> "Matched"
-                row.status == "Matched" -> "Pending"
-                else -> row.status
-            })
+            val incoming = row.restoredRow(row.trackId?.let(original::get), trackId)
             val current = currentById[row.id]
             when {
                 current == null -> newRows += incoming.copy(position = position++)
-                current.playlistId == row.playlistId && current.status == MISSING_LOCAL_STATUS && trackId != null ->
-                    newRows += current.copy(trackId = trackId, status = "Matched")
+                current.playlistId == row.playlistId && current.status == MISSING_LOCAL_STATUS &&
+                    (trackId != null || incoming.status == MISSING_LOCAL_STATUS) ->
+                    newRows += incoming.copy(position = current.position)
             }
         }
     }

@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -12,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.aura.music.MainViewModel
 import dev.aura.music.data.LibraryBackup
@@ -58,8 +60,13 @@ internal fun RestoreLibraryDialog(
                 else Text("Merge keeps your existing playlists and song order.")
                 val local = backup.tracks.count { it.local }
                 if (local > 0) Text("$local local songs need matching files on this device.")
-                if (backup.settings.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(settings, { settings = it }, enabled = !busy)
+                if (backup.settings.isNotEmpty()) Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(settings, enabled = !busy, role = Role.Checkbox) { settings = it },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Checkbox(settings, onCheckedChange = null, enabled = !busy)
                     Text("Apply backup settings")
                 }
             }

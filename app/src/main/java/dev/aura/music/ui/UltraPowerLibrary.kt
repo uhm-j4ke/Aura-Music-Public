@@ -3,6 +3,8 @@ package dev.aura.music.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -59,6 +61,14 @@ internal fun UltraPowerAura(
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     val playerOpen = expanded && !management && vm.current != null
+    val notices = remember { SnackbarHostState() }
+    LaunchedEffect(vm) {
+        vm.notices.collect { notice ->
+            val result = notices.showSnackbar(notice.text, if (notice.undo != null) "Undo" else null,
+                duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) notice.undo?.invoke()
+        }
+    }
     DisposableEffect(vm, playerOpen) {
         vm.setNowPlayingVisible(playerOpen)
         onDispose { vm.setNowPlayingVisible(false) }
@@ -126,6 +136,7 @@ internal fun UltraPowerAura(
                             })
                     }
                 }
+                SnackbarHost(notices, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
             }
         }
     }
@@ -146,7 +157,8 @@ internal fun UltraPowerLibrary(
                 null -> "Library"
                 OFFLINE_BACKUP_ID -> "Downloaded songs"
                 else -> playlistTitle ?: "Playlist"
-            }, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             IconButton(onSettings) { Icon(Icons.Rounded.Settings, "Management") }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp)) {
@@ -184,7 +196,8 @@ private fun UltraLibraryRow(title: String, detail: String, onClick: () -> Unit) 
 @Composable
 private fun UltraPowerPlayer(vm: MainViewModel, onBack: () -> Unit) {
     val track = vm.current ?: return
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         IconButton(onBack) { Icon(Icons.Rounded.KeyboardArrowDown, "Close player") }
         SongTitle(track.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         SingleLineLabel(track.artist, color = Muted)
