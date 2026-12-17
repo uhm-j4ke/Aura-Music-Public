@@ -1,10 +1,16 @@
-# Aura 1.0
+# Aura 1.0.1
 
-![Aura 1.0 Music Player for Android](docs/posters/1.0/aura.jpg)
+![Aura 1.0.1 · Meet Halo](docs/posters/1.0.1/aura.jpg)
 
 Stream music, play local files and take your library offline. Build a playlist, let Aura Flow arrange it by sound or edit the transition between any two songs.
 
 [**Download Aura for Android**](https://github.com/uhm-j4ke/Aura-Music-Public/releases/latest) · [Release history](https://github.com/uhm-j4ke/Aura-Music-Public/releases) · Android 8.0 and newer
+
+## App icons
+
+![Halo, Orbit, Crest and Ember](docs/posters/1.0.1/icons.jpg)
+
+Halo is the new default. Choose Halo, Orbit, Crest or Ember in **Settings → Appearance → App icon**. Changing the icon leaves your colours and player layout alone.
 
 ## Everyday listening
 

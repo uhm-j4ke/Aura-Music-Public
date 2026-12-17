@@ -466,7 +466,7 @@ class S23Screenshots {
                         SettingsLink(SettingsPage.Analytics, null, {})
                     }
                 }
-                SettingsPage.AppIcon -> LauncherIconChoices(LauncherIcon.Original) {}
+                SettingsPage.AppIcon -> LauncherIconChoices(LauncherIcon.Halo) {}
                 SettingsPage.Management -> ManagementSettings(false, {}, {}, {}) {
                     if (!LocalSettingsSplit.current) SettingsPanel { SettingsLink(SettingsPage.LowEnergy, "Off", {}) }
                     PlaybackEngineSettings(false, false) {}

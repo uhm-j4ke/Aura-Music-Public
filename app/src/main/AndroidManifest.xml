@@ -19,15 +19,15 @@
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity-alias>
   <activity-alias android:name=".LauncherClassic" android:enabled="false" android:exported="true"
-   android:icon="@mipmap/ic_launcher_classic" android:targetActivity=".MainActivity">
+   android:icon="@mipmap/ic_launcher_orbit" android:targetActivity=".MainActivity">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity-alias>
   <activity-alias android:name=".LauncherPulse" android:enabled="false" android:exported="true"
-   android:icon="@mipmap/ic_launcher_pulse" android:targetActivity=".MainActivity">
+   android:icon="@mipmap/ic_launcher_crest" android:targetActivity=".MainActivity">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity-alias>
   <activity-alias android:name=".LauncherAfterglow" android:enabled="false" android:exported="true"
-   android:icon="@mipmap/ic_launcher_afterglow" android:targetActivity=".MainActivity">
+   android:icon="@mipmap/ic_launcher_ember" android:targetActivity=".MainActivity">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity-alias>
   <service android:name=".playback.PlaybackService" android:foregroundServiceType="mediaPlayback" android:exported="true"><intent-filter><action android:name="androidx.media3.session.MediaSessionService"/></intent-filter></service>

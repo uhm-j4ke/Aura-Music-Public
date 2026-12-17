@@ -477,19 +477,19 @@ class DesignReviewScreenshots {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        "An original rounded Aura mark.",
+                        "Halo",
                         color = Color.White.copy(.55f),
                         fontSize = 13.sp,
                     )
                     Spacer(Modifier.height(36.dp))
                     Box(Modifier.size(180.dp).clip(RoundedCornerShape(42.dp))) {
                         Image(
-                            painterResource(R.drawable.ic_aura_background),
+                            painterResource(R.drawable.ic_aura_halo_back),
                             null,
                             Modifier.fillMaxSize(),
                         )
                         Image(
-                            painterResource(R.drawable.ic_aura_launcher_foreground),
+                            painterResource(R.drawable.ic_aura_halo_front),
                             "Aura icon",
                             Modifier.fillMaxSize().graphicsLayer {
                                 scaleX = 1.45f
@@ -501,12 +501,12 @@ class DesignReviewScreenshots {
                     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                         Box(Modifier.size(76.dp).clip(CircleShape)) {
                             Image(
-                                painterResource(R.drawable.ic_aura_background),
+                                painterResource(R.drawable.ic_aura_halo_back),
                                 null,
                                 Modifier.fillMaxSize(),
                             )
                             Image(
-                                painterResource(R.drawable.ic_aura_launcher_foreground),
+                                painterResource(R.drawable.ic_aura_halo_front),
                                 null,
                                 Modifier.fillMaxSize().graphicsLayer {
                                     scaleX = 1.45f
@@ -520,7 +520,7 @@ class DesignReviewScreenshots {
                                 .background(Color(0xFFD9E4CD))
                         ) {
                             Icon(
-                                painterResource(R.drawable.ic_aura_monochrome),
+                                painterResource(R.drawable.ic_aura_halo_mono),
                                 "Themed icon",
                                 tint = Color(0xFF283325),
                                 modifier =
@@ -989,7 +989,7 @@ class DesignReviewScreenshots {
         Theme(true) {
             SystemFrame(false) {
                 SettingsWindow(SettingsPage.AppIcon, track.artwork, light = true, motion = false, onBack = {}) {
-                    LauncherIconChoices(LauncherIcon.Pulse) {}
+                    LauncherIconChoices(LauncherIcon.Halo) {}
                 }
             }
         }
@@ -1259,30 +1259,47 @@ class DesignReviewScreenshots {
         }
     }
     @Test fun adaptiveLauncherMarkFitsSamsungAndCircularSafeMasks() {
-        val bitmap=android.graphics.Bitmap.createBitmap(108,108,android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas=android.graphics.Canvas(bitmap)
-        val drawable=paparazzi.context.getDrawable(dev.aura.music.R.drawable.ic_aura_launcher_foreground)!!
-        drawable.setBounds(0,0,108,108);drawable.draw(canvas)
-        var opaque=0
-        for(y in 0..107)for(x in 0..107)if(android.graphics.Color.alpha(bitmap.getPixel(x,y))>12) {
-            opaque++
-            val dx=x+.5f-54f;val dy=y+.5f-54f
-            org.junit.Assert.assertTrue("Launcher mark outside66dp adaptive safe circle",dx*dx+dy*dy<=33f*33f)
+        val expected = mapOf(
+            LauncherIcon.Halo to "LauncherOriginal",
+            LauncherIcon.Orbit to "LauncherClassic",
+            LauncherIcon.Crest to "LauncherPulse",
+            LauncherIcon.Ember to "LauncherAfterglow",
+        )
+        org.junit.Assert.assertEquals(expected.keys.toList(), LauncherIcon.entries.toList())
+        val context = paparazzi.context
+        for ((icon, alias) in expected) {
+            org.junit.Assert.assertEquals("dev.aura.music.$alias", icon.component("dev.aura.music").className)
+            val bitmap = android.graphics.Bitmap.createBitmap(108, 108, android.graphics.Bitmap.Config.ARGB_8888)
+            val drawable = context.getDrawable(icon.foreground)!!
+            drawable.setBounds(0, 0, 108, 108)
+            drawable.draw(android.graphics.Canvas(bitmap))
+            var opaque = 0
+            for (y in 0..107) for (x in 0..107) {
+                if (android.graphics.Color.alpha(bitmap.getPixel(x, y)) <= 12) continue
+                opaque++
+                val dx = x + .5f - 54f
+                val dy = y + .5f - 54f
+                org.junit.Assert.assertTrue("$icon exceeds the 66dp safe circle", dx * dx + dy * dy <= 33f * 33f)
+            }
+            org.junit.Assert.assertTrue("$icon did not render", opaque > 200)
         }
-        org.junit.Assert.assertTrue("Actual mark rendered",opaque>200)
-        paparazzi.snapshot("78-launcher-safe-masks") {Theme(true) {
-            Column(Modifier.fillMaxSize().padding(28.dp),verticalArrangement=Arrangement.spacedBy(26.dp)) {
-                Heading("Aura launcher","Padded for circular and Samsung-style masks")
-                Row(horizontalArrangement=Arrangement.spacedBy(26.dp)) {
-                    listOf(CircleShape,RoundedCornerShape(26.dp),RoundedCornerShape(18.dp)).forEach{mask->
-                        Box(Modifier.size(82.dp).clip(mask).background(Color(0xFFECEDE5)),contentAlignment=Alignment.Center) {
-                            androidx.compose.foundation.Image(painterResource(dev.aura.music.R.drawable.ic_aura_launcher_foreground),
-                                "Aura",Modifier.requiredSize(123.dp))
+        paparazzi.snapshot("78-launcher-safe-masks") {
+            Theme(true) {
+                Column(Modifier.fillMaxSize().background(Color(0xFFF1F0EF)).padding(28.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+                    Heading("Aura launcher", "Round and rounded-square masks")
+                    for (icon in LauncherIcon.entries) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                            for (mask in listOf(CircleShape, RoundedCornerShape(26.dp), RoundedCornerShape(18.dp))) {
+                                Box(Modifier.size(82.dp).clip(mask), contentAlignment = Alignment.Center) {
+                                    Image(painterResource(icon.background), null, Modifier.matchParentSize())
+                                    Image(painterResource(icon.foreground), icon.name, Modifier.requiredSize(123.dp))
+                                }
+                            }
                         }
                     }
                 }
             }
-        }}
+        }
     }
 
     private val uniqueTrack get()=track.copy(title="Afterglow",artist="Mira Vale",album="Night Windows",artwork="preview:unique")

@@ -28,25 +28,28 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+// Android keeps enabled aliases across upgrades. Keep their original component names
+// even when the artwork and the names shown in Settings change.
 internal enum class LauncherIcon(
+    private val alias: String,
     @DrawableRes val background: Int,
     @DrawableRes val foreground: Int,
 ) {
-    Original(R.drawable.ic_aura_background, R.drawable.ic_aura_launcher_foreground),
-    Classic(R.drawable.ic_aura_classic_back, R.drawable.ic_aura_classic_front),
-    Pulse(R.drawable.ic_aura_pulse_back, R.drawable.ic_aura_pulse_front),
-    Afterglow(R.drawable.ic_aura_afterglow_back, R.drawable.ic_aura_afterglow_front);
+    Halo("LauncherOriginal", R.drawable.ic_aura_halo_back, R.drawable.ic_aura_halo_front),
+    Orbit("LauncherClassic", R.drawable.ic_aura_orbit_back, R.drawable.ic_aura_orbit_front),
+    Crest("LauncherPulse", R.drawable.ic_aura_crest_back, R.drawable.ic_aura_crest_front),
+    Ember("LauncherAfterglow", R.drawable.ic_aura_ember_back, R.drawable.ic_aura_ember_front);
 
-    fun component(packageName: String) = ComponentName(packageName, "$packageName.Launcher$name")
+    fun component(packageName: String) = ComponentName(packageName, "$packageName.$alias")
 }
 
 internal fun activeLauncherIcon(context: Context): LauncherIcon = LauncherIcon.entries.firstOrNull { icon ->
     when (context.packageManager.getComponentEnabledSetting(icon.component(context.packageName))) {
         PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
-        PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> icon == LauncherIcon.Original
+        PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> icon == LauncherIcon.Halo
         else -> false
     }
-} ?: LauncherIcon.Original
+} ?: LauncherIcon.Halo
 
 @Synchronized
 internal fun setLauncherIcon(context: Context, selected: LauncherIcon) {
