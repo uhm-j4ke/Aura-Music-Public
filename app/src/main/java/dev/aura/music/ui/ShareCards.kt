@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,7 +83,7 @@ internal fun ShareCardDialog(
             failed = true
         }
     }
-    AlertDialog(
+    AuraDialog(
         onDismissRequest = onClose,
         title = { Text(if (candidates.isEmpty()) "Share artwork" else "Share a lyric card") },
         text = {

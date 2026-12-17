@@ -41,7 +41,7 @@ internal fun RestoreLibraryDialog(
 ) {
     var settings by rememberSaveable { mutableStateOf(backup.settings.isNotEmpty()) }
     var replace by rememberSaveable { mutableStateOf(false) }
-    AlertDialog(
+    AuraDialog(
         onDismissRequest = { if (!busy) { if (replace) replace = false else close() } },
         title = { Text(if (replace) "Replace playlists and liked songs?" else "Review library backup") },
         text = {

@@ -32,24 +32,34 @@ import dev.aura.music.search.ON_DEVICE_SEARCH
 import kotlinx.coroutines.delay
 
 internal val LocalLandscapeBrowse = staticCompositionLocalOf { false }
+internal val LocalTabletBrowse = staticCompositionLocalOf { false }
+
+// Use the current app window so a tablet in split screen can return to the phone layout.
+internal fun tabletWindow(width: Int, height: Int) = minOf(width, height) >= 600
+internal fun wideBrowseWindow(width: Int, height: Int) =
+    tabletWindow(width, height) || (width >= 480 && width > height)
+
 internal const val LANDSCAPE_MINIMISE = "landscapeMinimise"
 
 internal data class DockSearch(
     val query: String, val filter: String, val type: (String) -> Unit, val select: (String) -> Unit,
 )
 
-internal data class LandscapeWidths(val navigation: Dp, val player: Dp, val offset: Dp)
+internal data class LandscapeWidths(val navigation: Dp, val player: Dp, val gap: Dp = 0.dp)
 
-/** The open pill is centred as one unit. Once collapsed the navigation itself
- * sits on the centre line, with the small artwork just beyond its right edge. */
-internal fun landscapeWidths(width: Dp, search: Boolean, track: Boolean, amount: Float): LandscapeWidths {
+/** Always centre the entire group, including the collapsed artwork and any gap. */
+internal fun landscapeWidths(
+    width: Dp, search: Boolean, track: Boolean, amount: Float, layout: DockLayout = DockLayout.Unified,
+    tablet: Boolean = false,
+): LandscapeWidths {
     val open = amount.coerceIn(0f, 1f)
-    val expanded = minOf(254.dp, width * if (search) .39f else .49f)
+    val gap = if (track && layout == DockLayout.Split) 8.dp else 0.dp
+    val available = (if (tablet) minOf(width, 1120.dp) else width) - gap
+    val expanded = minOf(if (tablet) 300.dp else 254.dp, available * if (search) .39f else .49f)
     val player = if (track) 64.dp + (expanded - 64.dp) * open else 0.dp
-    val offset = if (track) 32.dp * (1f - open) else 0.dp
-    val space = (width - player - offset * 2).coerceAtLeast(0.dp)
-    val nav = if (search) space else minOf(288.dp, width * .51f, space)
-    return LandscapeWidths(nav, player, offset)
+    val space = (available - player).coerceAtLeast(0.dp)
+    val nav = if (search) space else minOf(if (tablet) 344.dp else 288.dp, available * .51f, space)
+    return LandscapeWidths(nav, player, gap)
 }
 
 @Composable
@@ -58,7 +68,7 @@ internal fun LandscapeDock(
     look: PlayerLook, motion: Boolean, navigate: (String) -> Unit, open: () -> Unit,
     toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, modifier: Modifier,
     artwork: Modifier, minimise: Boolean, countdown: Boolean, search: DockSearch?,
-    progressVisible: ((Boolean) -> Unit)?,
+    progressVisible: ((Boolean) -> Unit)?, layout: DockLayout = DockLayout.Unified,
 ) {
     val active by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val timeout = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(
@@ -97,27 +107,34 @@ internal fun LandscapeDock(
         LocalEmberInterface.current -> MaterialTheme.colorScheme.primary
         else -> look.accents.firstOrNull() ?: ink
     }
+    // A landscape camera cutout or navigation bar may inset just one side.
+    val safe = WindowInsets.safeDrawing.asPaddingValues()
+    val side = maxOf(safe.calculateLeftPadding(LocalLayoutDirection.current), safe.calculateRightPadding(LocalLayoutDirection.current))
     BoxWithConstraints(modifier.fillMaxWidth()
-        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-        .padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-        val closed = landscapeWidths(maxWidth, false, track != null, expansion)
-        val opened = landscapeWidths(maxWidth, true, track != null, expansion)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+        .padding(horizontal = side + 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+        val tablet = LocalTabletBrowse.current
+        val closed = landscapeWidths(maxWidth, false, track != null, expansion, layout, tablet)
+        val opened = landscapeWidths(maxWidth, true, track != null, expansion, layout, tablet)
         val fraction = searchProgress.coerceIn(0f, 1f)
         // One animation drives the dock edges, field reveal and both tab positions.
         val widths = LandscapeWidths(
             androidx.compose.ui.unit.lerp(closed.navigation, opened.navigation, fraction),
-            androidx.compose.ui.unit.lerp(closed.player, opened.player, fraction), closed.offset)
+            androidx.compose.ui.unit.lerp(closed.player, opened.player, fraction), closed.gap)
 
         val height = if (unique) 64.dp else 66.dp
         CompositionLocalProvider(LocalContentColor provides ink, LocalSpotifyStyle provides false) {
-            Row(Modifier.offset(x = widths.offset).height(height).uniqueDockGlass(ink, height / 2)
+            val split = widths.gap > 0.dp
+            val group = if (split) Modifier else Modifier.uniqueDockGlass(ink, height / 2)
+            Row(Modifier.height(height).then(group)
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         interaction++
                     }
                 }, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(widths.navigation)) {
+                val segment = if (split) Modifier.uniqueDockGlass(ink, height / 2) else Modifier
+                Box(Modifier.width(widths.navigation).then(segment)) {
                     when {
                         search != null || fraction > .01f ->
                             SearchNavigation(search ?: lastSearch, go, ink, fraction, closed.navigation)
@@ -126,10 +143,15 @@ internal fun LandscapeDock(
                     }
                 }
                 if (track != null) {
-                    val fullWidth = androidx.compose.ui.unit.lerp(landscapeWidths(this@BoxWithConstraints.maxWidth, false, true, 1f).player,
-                        landscapeWidths(this@BoxWithConstraints.maxWidth, true, true, 1f).player, fraction)
-                    LandscapePlayer(track, position, duration, requested, compact, expansion, widths.player, fullWidth,
-                        ink, tint, artwork, { compact = false; interaction++ }, open, toggle, next, previous)
+                    if (split) Spacer(Modifier.width(widths.gap))
+                    val available = this@BoxWithConstraints.maxWidth
+                    val fullWidth = androidx.compose.ui.unit.lerp(
+                        landscapeWidths(available, false, true, 1f, layout, tablet).player,
+                        landscapeWidths(available, true, true, 1f, layout, tablet).player, fraction)
+                    Box(if (split) Modifier.uniqueDockGlass(ink, height / 2) else Modifier) {
+                        LandscapePlayer(track, position, duration, requested, compact, expansion, widths.player, fullWidth,
+                            ink, tint, artwork, { compact = false; interaction++ }, open, toggle, next, previous)
+                    }
                 }
             }
         }

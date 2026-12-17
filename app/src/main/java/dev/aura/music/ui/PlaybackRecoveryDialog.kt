@@ -3,7 +3,6 @@ package dev.aura.music.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,7 +21,7 @@ internal fun PlaybackRecoveryDialog(graph: Graph, allowDownload: Boolean = true)
     fun choose(action: PlaybackRecoveryAction) {
         graph.playbackRecoveryDecisions.tryEmit(PlaybackRecoveryDecision(offer, action))
     }
-    AlertDialog(
+    AuraDialog(
         onDismissRequest = { choose(PlaybackRecoveryAction.Dismiss) },
         title = { Text("Couldn’t play the song") },
         text = {

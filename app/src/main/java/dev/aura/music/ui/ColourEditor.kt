@@ -57,8 +57,13 @@ internal fun Color.toWheel(previousHue: Float = 0f): WheelColour {
 internal fun ColourEditor(title: String, initial: String?, saved: List<String>,
     savePalette: (List<String>) -> Unit, apply: (String) -> Unit, close: () -> Unit) {
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.padding(12.dp).widthIn(max = 416.dp).fillMaxWidth().imePadding(),
-            shape = RoundedCornerShape(26.dp), tonalElevation = 4.dp) {
+        val shape = RoundedCornerShape(26.dp)
+        val fill = MaterialTheme.colorScheme.surface
+        Surface(Modifier.padding(12.dp).widthIn(max = 416.dp).fillMaxWidth().imePadding()
+            .liquidMenu(shape, 26.dp, fill, MaterialTheme.colorScheme.onSurface),
+            shape = shape, tonalElevation = 4.dp,
+            color = if (LocalGlassWindow.current == null) fill else Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface) {
             ColourControls(title, initial, saved, savePalette, apply, close)
         }
     }

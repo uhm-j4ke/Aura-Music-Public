@@ -33,7 +33,7 @@ internal fun ListeningTrendsDialog(store: ListeningStore, today: LocalDate, zone
         val history = store.history(0L, Long.MAX_VALUE)
         value = withContext(Dispatchers.Default) { listeningTrends(history, today, zone) }
     }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AuraBottomSheet(onClose) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 670.dp),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {

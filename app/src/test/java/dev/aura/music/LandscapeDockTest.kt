@@ -85,7 +85,12 @@ class LandscapeDockTest {
         }
     }
 
-    @Test fun controlsResetIdleThenArtworkRestoresPlayer() {
+    @Test fun controlsResetIdleThenArtworkRestoresPlayer() = dockRoundTrip(false, DockLayout.Unified)
+    @Test fun unifiedDockCentresArtworkInRtl() = dockRoundTrip(true, DockLayout.Unified)
+    @Test fun splitDockCentresArtworkInLtr() = dockRoundTrip(false, DockLayout.Split)
+    @Test fun splitDockCentresArtworkInRtl() = dockRoundTrip(true, DockLayout.Split)
+
+    private fun dockRoundTrip(rtl: Boolean, layout: DockLayout) {
         var toggles = 0
         var opens = 0
         var progress = false
@@ -94,25 +99,35 @@ class LandscapeDockTest {
         var bounds = Rect.Zero
         view = ComposeView(paparazzi.context)
         view.setContent {
-            Fixture(false) {
+            Fixture(rtl) {
                 val look = appInterfaceLook(InterfaceStyle.Classic, null, false, false)
                 LandscapeDock(song, true, 60000L, song.duration, "Home", look, true,
                     navigate = {}, open = { opens++ }, toggle = { toggles++ }, next = {}, previous = {},
                     modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { bounds = it.boundsInRoot() },
                     artwork = Modifier.onGloballyPositioned { cover = it.boundsInRoot() },
-                    minimise = true, countdown = true, search = null, progressVisible = { progress = it })
+                    minimise = true, countdown = true, search = null, progressVisible = { progress = it }, layout = layout)
                 LaunchedEffect(Unit) {
                     delay(1500)
                     val expanded = control("Search").boundsInRoot.center.x
-                    assertTrue(progress && expanded < bounds.center.x)
+                    assertTrue(progress)
+                    assertTrue(if (rtl) expanded > bounds.center.x else expanded < bounds.center.x)
                     tap(control("Pause").boundsInRoot.center)
                     delay(9000)
                     assertEquals(1, toggles)
                     assertTrue("Touch starts a new ten second countdown", progress)
                     delay(2400)
                     assertFalse("Compact dock stops progress polling", progress)
-                    assertEquals(bounds.center.x, control("Search").boundsInRoot.center.x, 2f)
-                    assertTrue(cover.center.x > control("Library").boundsInRoot.right)
+                    // Measure actual outer edges, including the 12dp nav inset and 8dp artwork inset.
+                    // The icon strip alone is deliberately off centre. This fixture uses 1px per dp.
+                    val home = control("Home").boundsInRoot
+                    val library = control("Library").boundsInRoot
+                    val left = if (rtl) cover.left - 8f else home.left - 12f
+                    val right = if (rtl) home.right + 12f else cover.right + 8f
+                    val space = if (rtl) library.left - 12f - (cover.right + 8f)
+                        else cover.left - 8f - (library.right + 12f)
+                    assertEquals("Collapsed dock including artwork", bounds.center.x, (left + right) / 2, 2f)
+                    assertEquals("Gap between tabs and cover", if (layout == DockLayout.Split) 8f else 0f, space, 2f)
+                    assertTrue(left >= bounds.left && right <= bounds.right)
                     assertTrue(control("Mini-player, ${song.title}").boundsInRoot.contains(cover.center))
                     tap(cover.center)
                     delay(1100)
@@ -126,7 +141,8 @@ class LandscapeDockTest {
                 }
             }
         }
-        paparazzi.gif(view, name = "landscape-compact-reopen", start = 0, end = 15400, fps = 6)
+        val suffix = (if (layout == DockLayout.Split) "-split" else "") + (if (rtl) "-rtl" else "")
+        paparazzi.gif(view, name = "landscape-compact-reopen$suffix", start = 0, end = 15400, fps = 6)
         assertTrue("The complete timer and reopen sequence ran", checked)
     }
 

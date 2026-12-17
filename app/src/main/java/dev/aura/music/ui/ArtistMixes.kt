@@ -53,8 +53,7 @@ internal fun ArtistMixes(
         }
     }
     val current = mixes.firstOrNull { it.artist == selected } ?: return
-    ModalBottomSheet(onDismissRequest = { selected = null },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AuraBottomSheet({ selected = null }) {
         ArtistMixSheet(vm, current, prefs, excluded) { selected = null }
     }
 }

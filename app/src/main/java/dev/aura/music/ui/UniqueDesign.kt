@@ -48,7 +48,15 @@ internal fun dockLayoutPreference(style: InterfaceStyle): String = when (style) 
     else -> "dockLayout"
 }
 
-internal fun effectiveDockLayout(prefs: Map<String, String>): DockLayout {
+internal const val DOCK_LAYOUT_OVERRIDE = "dockLayoutOverride"
+
+internal fun fixedDockLayout(prefs: Map<String, String>): DockLayout? =
+    DockLayout.entries.firstOrNull { it.name == prefs[DOCK_LAYOUT_OVERRIDE] }
+
+internal fun effectiveDockLayout(prefs: Map<String, String>, landscape: Boolean = false): DockLayout {
+    fixedDockLayout(prefs)?.let { return it }
+    // Auto preserves each existing portrait choice and the original single landscape dock.
+    if (landscape) return DockLayout.Unified
     val style = InterfaceStyle.from(prefs["interfaceStyle"])
     val default = if (style == InterfaceStyle.Pulse || style == InterfaceStyle.Unique || style == InterfaceStyle.Spotify ||
         style == InterfaceStyle.Ember) DockLayout.Split else DockLayout.Unified

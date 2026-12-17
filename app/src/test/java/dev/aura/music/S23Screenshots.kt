@@ -62,6 +62,7 @@ class S23Screenshots {
         "Everything In Bloom (Extended Studio Recording, Live in Copenhagen)",
         "Amber Skies", "Night Windows", "Daybreak", "Once Around the Sun", "Still Here",
         "Slow Motion", "The Last Bus Home", "Where We Belong", "Afterglow", "A Quiet Light",
+        "Moonrise", "Under Water", "Empty Streets", "In The Air", "Northern Lights", "On The Road",
     ).mapIndexed { i, title ->
         Track("id-$i", title, if (i == 0) "Mira Cole, Nova Lane & The North Coast" else "Nova Lane",
             "Album $i", 210000L, "preview:$i")
@@ -107,20 +108,41 @@ class S23Screenshots {
         scan(listOf("Home", "Search", "Library"), large = true, landscape = true)
     }
 
-    private fun scan(pages: List<String>, large: Boolean = false, compact: Boolean = false, landscape: Boolean = false) {
+    @Test fun tablet() {
+        for ((w, h) in listOf(600 to 960, 800 to 1280, 1280 to 800, 1600 to 1000, 450 to 900, 740 to 520)) {
+            paparazzi.unsafeUpdateConfig(deviceConfig = device.copy(screenWidth = minOf(w, h), screenHeight = maxOf(w, h),
+                xdpi = 160, ydpi = 160, density = Density.MEDIUM,
+                orientation = if (w > h) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT))
+            val wide = wideBrowseWindow(w, h)
+            val pages = listOf("Home", "Search", "Library")
+            scan(pages, landscape = wide, window = w to h)
+            if (w == 800 || w == 1280) scan(pages, large = true, landscape = wide, window = w to h)
+        }
+    }
+
+    private fun scan(pages: List<String>, large: Boolean = false, compact: Boolean = false,
+                     landscape: Boolean = false, window: Pair<Int, Int>? = null) {
         val issues = mutableSetOf<String>()
         for (simple in listOf(false, true)) for (style in InterfaceStyle.available) for (page in pages) {
             val mode = if (simple) "Simple" else "Full"
             val name = "${style.name}-$mode-$page" + (if (landscape) "-wide" else "") + if (large) "-large" else if (compact) "-compact" else ""
+            val frameName = if (window == null) name else "$name-${window.first}x${window.second}"
             dockTop = 0f
             lastSongBottom = Float.MAX_VALUE
             songWidth = 0f
             var inspected = false
-            paparazzi.snapshot(name) {
+            paparazzi.snapshot(frameName) {
                 val view = LocalView.current as RootForTest
                 val density = LocalDensity.current
                 val config = android.content.res.Configuration(LocalConfiguration.current).apply {
-                    if (landscape) {
+                    if (window != null) {
+                        screenWidthDp = window.first
+                        screenHeightDp = window.second
+                        smallestScreenWidthDp = minOf(screenWidthDp, screenHeightDp)
+                        densityDpi = 160
+                        orientation = if (screenWidthDp > screenHeightDp) android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                            else android.content.res.Configuration.ORIENTATION_PORTRAIT
+                    } else if (landscape) {
                         screenWidthDp = 882
                         screenHeightDp = 411
                         orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -136,13 +158,16 @@ class S23Screenshots {
                 CompositionLocalProvider(
                     LocalConfiguration provides config,
                     LocalLandscapeBrowse provides landscape,
+                    LocalTabletBrowse provides tabletWindow(config.screenWidthDp, config.screenHeightDp),
                     LocalDensity provides androidx.compose.ui.unit.Density(
                         if (compact) 2.25f else density.density, config.fontScale),
                 ) {
                     Box(Modifier.fillMaxSize().drawWithContent {
                         drawContent()
-                        if (landscape) assertTrue("Expected a landscape device", size.width > size.height)
-                        inspect(view.semanticsOwner.unmergedRootSemanticsNode, size.width) { issues += "$name $it" }
+                        if (window != null) assertTrue("Wrong viewport for $frameName: $size",
+                            size.width.toInt() == window.first && size.height.toInt() == window.second)
+                        else if (landscape) assertTrue("Expected a landscape device", size.width > size.height)
+                        inspect(view.semanticsOwner.unmergedRootSemanticsNode, size.width) { issues += "$frameName $it" }
                         inspected = true
                     }) { Fixture(style, simple, page, large) }
                 }
@@ -301,7 +326,7 @@ class S23Screenshots {
                                     {}, {}, {}, {}, modifier.onGloballyPositioned { dockTop = it.boundsInRoot().top },
                                     dockSearch = if (page.startsWith("Search"))
                                         DockSearch(if (page == "Search") "Night" else "", "Blend", {}, {}) else null,
-                                    layout = if (large) DockLayout.Split else DockLayout.Unified,
+                                    layout = if (large || (LocalTabletBrowse.current && simple)) DockLayout.Split else DockLayout.Unified,
                                     controlsStyle = playerControlsStyle(prefs, false))
                             }) { Browse(page) }
                         }
@@ -318,6 +343,8 @@ class S23Screenshots {
                 personalMix = songs, onCustomise = {}, onDiscover = {}, onReleases = {}, onLibrary = {})
             "Search", "SearchHistory" -> {
                 val wide = LocalLandscapeBrowse.current
+                val columns = searchColumns()
+                val count = if (LocalTabletBrowse.current) songs.size else if (wide) 7 else 3
                 LazyColumn(contentPadding = searchPagePadding()) {
                     val results = page == "Search"
                     item { SearchHeader(if (results) "Night" else "", "Blend", {}, {}, {}, includeDeviceSearch = true,
@@ -325,9 +352,9 @@ class S23Screenshots {
                         suggestions = if (wide && results) listOf("Night swim", "Night shift") else emptyList()) }
                     if (results) {
                         if (!wide) item { SearchSectionHeading("Songs") {} }
-                        items(if (wide) 7 else 3) { SongRow(songs[it], searchTreatment = true) }
+                        searchRows(songs.take(count), columns, { it.id }) { _, track -> SongRow(track, searchTreatment = true) }
                         item { SearchSectionHeading("Albums") {} }
-                        items(3) { EntityRow(albums.items[it]) {} }
+                        searchRows(albums.items.take(3), columns, { it.id }) { _, album -> EntityRow(album) {} }
                     } else item { RecentSearches(songs.map { it.title }, {}, {}, {}) }
                 }
             }

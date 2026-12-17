@@ -192,7 +192,7 @@ internal fun UpcomingQueuePanel(
             }
         }
     }
-    if (confirmClear) AlertDialog(
+    if (confirmClear) AuraDialog(
         onDismissRequest = { confirmClear = false },
         title = { Text("Clear the upcoming queue?") },
         text = { Text("The current song will keep playing. You can undo this action.") },

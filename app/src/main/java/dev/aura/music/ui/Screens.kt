@@ -41,6 +41,30 @@ import kotlin.math.*
 import kotlinx.coroutines.*
 
 @Composable
+internal fun searchColumns(): Int {
+    val width = LocalConfiguration.current.screenWidthDp
+    return if (LocalTabletBrowse.current && width >= 760 * LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
+}
+
+// Keep section headings full width, and preserve the original result order and entrance slots.
+internal fun <T> LazyListScope.searchRows(
+    values: List<T>, columns: Int, rowKey: (T) -> String, content: @Composable (Int, T) -> Unit,
+) {
+    items((values.size + columns - 1) / columns, key = { rowKey(values[it * columns]) }) { row ->
+        val first = row * columns
+        if (columns == 1) content(first, values[first])
+        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            repeat(columns) { column ->
+                val index = first + column
+                Box(Modifier.weight(1f)) {
+                    if (index < values.size) key(rowKey(values[index])) { content(index, values[index]) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun SearchScreen(
     vm: MainViewModel,
     state: LazyListState,
@@ -59,6 +83,7 @@ internal fun SearchScreen(
             last = current
         }
     }
+    val columns = searchColumns()
     val onDevice = vm.filter == ON_DEVICE_SEARCH
     val pulse = LocalPulseInterface.current
     val results = vm.results
@@ -94,7 +119,7 @@ internal fun SearchScreen(
                 results.isEmpty() -> item {
                     Empty("No library matches", "Try another song, artist, album or playlist name.")
                 }
-                else -> itemsIndexed(results, key = { _, entry -> "${entry.kind}:${entry.id}" }) { slot, result ->
+                else -> searchRows(results, columns, { "${it.kind}:${it.id}" }) { slot, result ->
                     val track = result.track
                     if (track != null) TrackRow(track, vm, onMenu, searchGlass = true)
                     else ListEntranceItem(entrance, slot) { EntityRow(result) { onOpenPlaylist(result.id) } }
@@ -146,13 +171,13 @@ internal fun SearchScreen(
                                 }
                             }
                         }
-                    } else itemsIndexed(matches, key = { _, item -> "$kind:${item.id}" }) { slot, item ->
+                    } else searchRows(matches, columns, { "$kind:${it.id}" }) { slot, item ->
                         if (item.track != null) TrackRow(item.track, vm, onMenu, searchGlass = true)
                         else ListEntranceItem(entrance, firstSlot + slot) { EntityRow(item) { onOpen(item) } }
                     }
                 }
             }
-        } else itemsIndexed(results, key = { _, item -> "${item.kind}:${item.id}" }) { slot, item ->
+        } else searchRows(results, columns, { "${it.kind}:${it.id}" }) { slot, item ->
             if (item.track != null) TrackRow(item.track, vm, onMenu, searchGlass = true)
             else ListEntranceItem(entrance, slot) { EntityRow(item) { onOpen(item) } }
         }
@@ -431,7 +456,7 @@ internal fun LibraryScreen(
         }
     }
     removingFolder?.let { folder ->
-        AlertDialog(
+        AuraDialog(
             onDismissRequest = { removingFolder = null },
             title = { Text("Remove folder?") },
             text = { Text("Playlists in ${folder.title} will move back to Library.") },
@@ -443,8 +468,8 @@ internal fun LibraryScreen(
             dismissButton = { TextButton(onClick = { removingFolder = null }) { Text("Cancel") } },
         )
     }
-    if (showAdd) ModalBottomSheet(onDismissRequest = { showAdd = false }) {
-        Column(Modifier.padding(24.dp).padding(bottom = 24.dp)) {
+    if (showAdd) AuraBottomSheet({ showAdd = false }, skipPartiallyExpanded = false) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp).padding(bottom = 24.dp)) {
             Text("Add to your library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(16.dp))
             MenuAction(Icons.Rounded.PlaylistAdd, "New playlist") { showAdd = false; onCreate() }
@@ -745,7 +770,7 @@ internal fun PlaylistScreen(
         var query by rememberSaveable(e.id) { mutableStateOf("${e.title} ${e.artist}") }
         var retry by rememberSaveable(e.id) { mutableIntStateOf(0) }
         val search = rememberPlaylistSongSearch(vm, query, retry)
-        ModalBottomSheet(onDismissRequest = { review = null }, containerColor = MaterialTheme.colorScheme.surface) {
+        AuraBottomSheet({ review = null }, skipPartiallyExpanded = false, containerColor = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxWidth().heightIn(max = 580.dp).padding(20.dp)) {
                 Text("Review match", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("${e.title} — ${e.artist}", color = Muted)

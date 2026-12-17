@@ -149,6 +149,31 @@ internal fun AppearanceSettings(
         }
         SettingsPage.Dock -> {
             SettingsPanel {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Rounded.Dock, null, Modifier.size(20.dp))
+                    Text("Dock layout", style = MaterialTheme.typography.titleMedium)
+                }
+                val fixed = fixedDockLayout(prefs)
+                ChoiceStrip("Dock layout", listOf("Auto") + DockLayout.entries.map { it.name },
+                    fixed?.name ?: "Auto", { set(mapOf(DOCK_LAYOUT_OVERRIDE to it)) })
+                AppearanceDescription(when (fixed) {
+                    null -> "Use saved layouts on phones and a unified dock in landscape and tablet mode."
+                    DockLayout.Unified -> "Keep the player and tabs together in every appearance. Buttons follow the theme."
+                    DockLayout.Split -> "Separate the player and tabs in every appearance. Buttons follow the theme."
+                })
+                AppearanceSwitch("Minimise in phone portrait", "Show the cover alone after 10 seconds of inactivity.",
+                    prefs["dockMinimised"] == "true") { set(mapOf("dockMinimised" to it.toString())) }
+                AppearanceSwitch("Minimise in landscape and tablet mode", "Shrink the player to its cover after 10 seconds and keep the dock centred.",
+                    prefs[LANDSCAPE_MINIMISE] != "false") { set(mapOf(LANDSCAPE_MINIMISE to it.toString())) }
+                if (liveDockBlurSupported() && prefs["effects"] != "Lite" && !glassEnabled(prefs, true)) {
+                    HorizontalDivider()
+                    AppearanceSwitch("Vibrant dock blur", "Bring out the colours in the live blur.",
+                        prefs[VIBRANT_DOCK_BLUR] == "true") {
+                        set(mapOf(VIBRANT_DOCK_BLUR to it.toString()))
+                    }
+                }
+            }
+            SettingsPanel {
                 Text("Motion style", style = MaterialTheme.typography.titleMedium)
                 AppearanceOptions(MotionStyle.entries.map { it.label }, motionStyle.label) { label ->
                     set(mapOf(MOTION_STYLE to MotionStyle.entries.first { it.label == label }.name))
@@ -162,27 +187,6 @@ internal fun AppearanceSettings(
                 AppearanceSwitch("Stagger on scroll", "Bring songs, playlists and cards into view as you scroll.",
                     scrollStaggerEnabled(prefs)) {
                     set(mapOf(SCROLL_STAGGERED_ENTRANCES to it.toString()))
-                }
-            }
-            SettingsPanel {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Rounded.Dock, null, Modifier.size(20.dp))
-                    Text("Dock layout", style = MaterialTheme.typography.titleMedium)
-                }
-                val dockKey = dockLayoutPreference(interfaceStyle)
-                AppearanceOptions(DockLayout.entries.map { it.label }, effectiveDockLayout(prefs).label) {
-                    set(mapOf(dockKey to it))
-                }
-                AppearanceSwitch("Minimise in portrait", "Show the cover alone after 10 seconds of inactivity.",
-                    prefs["dockMinimised"] == "true") { set(mapOf("dockMinimised" to it.toString())) }
-                AppearanceSwitch("Minimise in landscape", "Centre the tabs and shrink the player to its cover after 10 seconds.",
-                    prefs[LANDSCAPE_MINIMISE] != "false") { set(mapOf(LANDSCAPE_MINIMISE to it.toString())) }
-                if (liveDockBlurSupported() && prefs["effects"] != "Lite" && !glassEnabled(prefs, true)) {
-                    HorizontalDivider()
-                    AppearanceSwitch("Vibrant dock blur", "Bring out the colours in the live blur.",
-                        prefs[VIBRANT_DOCK_BLUR] == "true") {
-                        set(mapOf(VIBRANT_DOCK_BLUR to it.toString()))
-                    }
                 }
             }
             SettingsPanel {

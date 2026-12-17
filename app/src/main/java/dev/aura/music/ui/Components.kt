@@ -262,7 +262,7 @@ internal fun SongRow(
     val content: @Composable (Modifier) -> Unit = { rowModifier ->
         SongRowContent(track.title, track.artist, track.artwork, rowModifier, downloaded, checked,
             onClick = onPlay, onLongPress = onLongPress, queuedNext = queuedNext, entranceKey = entranceKey,
-            compactSearch = searchTreatment && LocalLandscapeBrowse.current,
+            compactSearch = searchTreatment && LocalLandscapeBrowse.current && !LocalTabletBrowse.current,
             trailing = {
                 if (LocalPlaylistPosition.current != null && LocalSpotifyStyle.current && !LocalSimpleInterface.current &&
                     track.duration > 0 && LocalDensity.current.fontScale <= 1.2f && LocalConfiguration.current.screenWidthDp >= 370) {
@@ -424,7 +424,7 @@ internal fun NameDialog(
     onConfirm: (String) -> Unit,
 ) {
     var value by remember { mutableStateOf(initial) }
-    AlertDialog(
+    AuraDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

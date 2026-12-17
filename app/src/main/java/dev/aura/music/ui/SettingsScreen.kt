@@ -219,7 +219,7 @@ internal fun SettingsScreen(
         colorScheme = if (neutralControls) neutralSettingsControls(MaterialTheme.colorScheme, light && !solidBlack)
             else MaterialTheme.colorScheme,
     ) {
-        AlertDialog(
+        AuraDialog(
             onDismissRequest = { confirmRemoval = false },
             title = { Text("Remove all offline downloads?") },
             text = {

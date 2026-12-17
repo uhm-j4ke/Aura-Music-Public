@@ -320,9 +320,10 @@ fun Aura(vm: MainViewModel) {
             } else if (screen == "browsing") {
                 MaterialTheme(colorScheme=interfaceScheme) {
                 val config = LocalConfiguration.current
-                val landscape = config.screenWidthDp >= 480 && config.screenWidthDp > config.screenHeightDp
+                val tablet = tabletWindow(config.screenWidthDp, config.screenHeightDp)
+                val landscape = wideBrowseWindow(config.screenWidthDp, config.screenHeightDp)
                 CompositionLocalProvider(LocalContentColor provides interfaceLook.foreground, LocalPulseInterface provides pulse,
-                    LocalLandscapeBrowse provides landscape) {
+                    LocalLandscapeBrowse provides landscape, LocalTabletBrowse provides tablet) {
                 Box(Modifier.fillMaxSize()) {
                 BrowsingDockLayout(
                     frostLook = interfaceLook.takeIf { dock.background == null || glass != null },
@@ -354,7 +355,7 @@ fun Aura(vm: MainViewModel) {
                             artworkModifier = coverLink,
                             playbackRequested = vm.playbackRequested,
                             controlsStyle = playerControlsStyle(prefs,animationAllowed),
-                            layout = effectiveDockLayout(prefs),
+                            layout = effectiveDockLayout(prefs, landscape),
                             onPrevious = vm::previous,
                             minimise = if (landscape) prefs[LANDSCAPE_MINIMISE] != "false" else prefs["dockMinimised"] == "true",
                             dockSearch = if (landscape && tab == "Search" && currentPage.route == null)
@@ -598,7 +599,7 @@ fun Aura(vm: MainViewModel) {
             }
         }
         delete?.let { p ->
-            AlertDialog(
+            AuraDialog(
                 onDismissRequest = { delete = null },
                 title = {
                     Text(

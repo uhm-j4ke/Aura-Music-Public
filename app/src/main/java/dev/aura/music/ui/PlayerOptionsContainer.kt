@@ -28,11 +28,7 @@ internal fun PlayerOptionsContainer(title:String,background:Color,ink:Color,onDi
     } else {
         val radius = if (layout == PlayerLayout.Pulse) 32.dp else 18.dp
         val shape = RoundedCornerShape(topStart = radius, topEnd = radius)
-        ModalBottomSheet(onDismissRequest = onDismiss, contentColor = ink,
-        modifier = Modifier.liquidMenu(shape, radius, background, ink),
-        containerColor = if (LocalGlassWindow.current == null) background else Color.Transparent,
-        shape = shape,
-        sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
+        AuraBottomSheet(onDismiss, shape = shape, containerColor = background, contentColor = ink) {
             Box(Modifier.fillMaxWidth().heightIn(max=(config.screenHeightDp*.85f).dp)) {content()}
         }
     }

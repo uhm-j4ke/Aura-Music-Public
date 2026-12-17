@@ -3,7 +3,6 @@ package dev.aura.music.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,7 +29,7 @@ internal fun MixFeedbackDialog(track: Track, vm: MainViewModel, onClose: () -> U
 internal fun MixFeedbackOptions(
     title: String, current: MixFeedback?, onClose: () -> Unit, onChoose: (MixFeedback?) -> Unit,
 ) {
-    AlertDialog(
+    AuraDialog(
         onDismissRequest = onClose,
         title = { Text("Tune Your Mix") },
         text = {

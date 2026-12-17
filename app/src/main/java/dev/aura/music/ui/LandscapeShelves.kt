@@ -28,16 +28,25 @@ import androidx.compose.ui.unit.*
 import dev.aura.music.data.Track
 import dev.aura.music.provider.CatalogueItem
 
-/** Both screens share a four-cover row. Give back the side margins first on short windows. */
-internal class LandscapeShelves(width: Dp, fontScale: Float, rail: Dp = 0.dp) {
-    private val ideal = (width * .78f).coerceIn(640.dp, 960.dp)
-    val gutter = maxOf((width - ideal) / 2, rail, 12.dp)
-    // Balance the rail with empty space on the opposite side until the header needs that space.
-    val endGutter = (width - gutter - 456.dp).coerceIn(12.dp, gutter)
+/** Keep the phone's four-column composition. Tablets spend the extra width on covers. */
+internal class LandscapeShelves(width: Dp, fontScale: Float, rail: Dp = 0.dp, tablet: Boolean = false) {
+    private val edge = if (tablet) (width * .03f).coerceIn(20.dp, 52.dp)
+        else maxOf((width - (width * .78f).coerceIn(640.dp, 960.dp)) / 2, 12.dp)
+    val gutter = maxOf(edge, rail)
+    // On tablets only the leading side needs room for the Library rail.
+    val endGutter = if (tablet) edge else (width - gutter - 456.dp).coerceIn(12.dp, gutter)
     private val body = (width - gutter - endGutter).coerceAtLeast(0.dp)
-    val gap = if (width >= 680.dp) 14.dp else 10.dp
-    val columns = ((body + gap) / (104.dp * fontScale.coerceAtLeast(1f) + gap)).toInt().coerceIn(2, 4)
-    val cover = (body - gap * (columns - 1)) / columns
+    val gap = when {
+        tablet -> (width * .014f).coerceIn(12.dp, 20.dp)
+        width >= 680.dp -> 14.dp
+        else -> 10.dp
+    }
+    private val scale = fontScale.coerceAtLeast(1f)
+    private val minCover = if (tablet) 104.dp + width * .032f + 84.dp * (scale - 1f)
+        else 104.dp * scale
+    val columns = ((body + gap) / (minCover + gap)).toInt().coerceIn(2, if (tablet) 10 else 4)
+    val cover = (body - gap * (columns - 1)).coerceAtLeast(0.dp) / columns
+    val top = if (tablet) 12.dp else 4.dp
 }
 
 @Composable
@@ -64,9 +73,9 @@ internal fun HomeViewport(
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val grid = LandscapeShelves(maxWidth, LocalDensity.current.fontScale)
+        val grid = LandscapeShelves(maxWidth, LocalDensity.current.fontScale, tablet = LocalTabletBrowse.current)
         LazyColumn(Modifier.fillMaxSize(), state = state,
-            contentPadding = PaddingValues(start = grid.gutter, end = grid.gutter, top = 4.dp,
+            contentPadding = PaddingValues(start = grid.gutter, end = grid.endGutter, top = grid.top,
                 bottom = LocalDockClearance.current + 16.dp)) { content(grid) }
     }
 }

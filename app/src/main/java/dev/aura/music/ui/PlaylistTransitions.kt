@@ -64,7 +64,7 @@ internal fun rememberMixControls(vm: MainViewModel, playlist: String, songs: Lis
     val close = { fromId = null; toId = null; defaults = false }
     val index = if (fromId == null) -1 else songs.indexOfFirst { it.first == fromId }
     val valid = index >= 0 && songs.getOrNull(index + 1)?.first == toId && toId != null
-    if (mix.enabled && (defaults || valid)) SheetWithMenus(close) {
+    if (mix.enabled && (defaults || valid)) AuraBottomSheet(close) {
         if (valid) {
             val (a, from) = songs[index]
             val (b, to) = songs[index + 1]

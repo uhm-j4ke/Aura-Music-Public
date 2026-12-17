@@ -105,7 +105,7 @@ internal fun AnalyticsSettings(vm: MainViewModel, enabled: Boolean, appearance: 
         }
         if (current != null) TextButton(onClick = { confirmClear = true }) { Text("Clear listening history") }
     }
-    if (confirmClear) AlertDialog(
+    if (confirmClear) AuraDialog(
         onDismissRequest = { confirmClear = false },
         title = { Text("Clear listening history?") },
         text = { Text("This removes recorded plays and their weekly recaps from this device.") },

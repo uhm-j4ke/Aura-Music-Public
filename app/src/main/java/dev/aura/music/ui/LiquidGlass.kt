@@ -71,7 +71,7 @@ half4 main(float2 p) {
 """
 
 @RequiresApi(33)
-private class LensEffect {
+private class LensEffect(private val menu: Boolean) {
     private val shader = android.graphics.RuntimeShader(GLASS_SHADER)
     private var previous = IntSize.Zero
     private var previousCorner = 0f
@@ -83,7 +83,8 @@ private class LensEffect {
         shader.setFloatUniform("radius", corner)
         shader.setFloatUniform("depth", depth)
         val bend = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "scene")
-        val soften = android.graphics.RenderEffect.createBlurEffect(depth * .115f, depth * .115f,
+        val blur = depth * if (menu) .21f else .115f
+        val soften = android.graphics.RenderEffect.createBlurEffect(blur, blur,
             android.graphics.Shader.TileMode.CLAMP)
         layer.renderEffect = android.graphics.RenderEffect.createChainEffect(bend, soften).asComposeRenderEffect()
         previous = size
@@ -94,13 +95,15 @@ private class LensEffect {
 
 // Use a translucent tint even with a custom hex colour. Limit the brightest or
 // darkest possible result so that the selected foreground keeps its contrast.
-internal fun glassTint(colour: Color, ink: Color): Color {
+internal fun glassTint(colour: Color, ink: Color, menu: Boolean = false): Color {
     val lightInk = ink.luminance() > .5f
     val target = if (lightInk) Color.Black else Color.White
     val opposite = if (lightInk) Color.White else Color.Black
     val tint = colour.copy(alpha = 1f)
     for (step in 0..8) {
-        val candidate = lerp(tint, target, step * .075f).copy(alpha = .60f + .022f * step)
+        // More diffusion behind menus keeps underlying song titles from competing with actions.
+        val opacity = if (menu) .74f + .014f * step else .60f + .022f * step
+        val candidate = lerp(tint, target, step * .075f).copy(alpha = opacity)
         val worst = candidate.compositeOver(opposite).luminance() + .05f
         val text = ink.luminance() + .05f
         if (maxOf(worst, text) >= 4.5f * minOf(worst, text)) return candidate
@@ -109,14 +112,14 @@ internal fun glassTint(colour: Color, ink: Color): Color {
 }
 
 internal class LiquidLens(
-    private val source: DockFrostSource, private val sample: GraphicsLayer,
+    private val source: DockFrostSource, private val sample: GraphicsLayer, private val menu: Boolean,
 ) {
     private var anchor by mutableStateOf<DockFrostPosition?>(null)
     val locate = Modifier.onGloballyPositioned { anchor = DockFrostPosition(it, it.positionInRoot()) }
     private var lastFill = Color.Unspecified
     private var lastInk = Color.Unspecified
     private var tint = Color.Unspecified
-    private var effect = if (Build.VERSION.SDK_INT >= 33) runCatching { LensEffect() }.getOrNull() else null
+    private var effect = if (Build.VERSION.SDK_INT >= 33) runCatching { LensEffect(menu) }.getOrNull() else null
 
     fun paint(scope: DrawScope, origin: Offset, bounds: Size, corner: Float, fill: Color, ink: Color) = with(scope) {
         val lens = effect ?: return@with
@@ -141,7 +144,7 @@ internal class LiquidLens(
             return@with
         }
         if (fill != lastFill || ink != lastInk) {
-            tint = glassTint(fill, ink)
+            tint = glassTint(fill, ink, menu)
             lastFill = fill
             lastInk = ink
         }
@@ -154,15 +157,17 @@ internal class LiquidLens(
 }
 
 @Composable
-internal fun rememberLiquidLens(source: DockFrostSource?): LiquidLens? {
+internal fun rememberLiquidLens(source: DockFrostSource?, menu: Boolean = false): LiquidLens? {
     if (source?.liquid != true || source.layer == null || Build.VERSION.SDK_INT < 33) return null
     val sample = rememberGraphicsLayer()
-    return remember(source, sample) { LiquidLens(source, sample) }
+    return remember(source, sample, menu) { LiquidLens(source, sample, menu) }
 }
 
 @Composable
-internal fun Modifier.liquidSurface(source: DockFrostSource?, shape: Shape, corner: Dp, fill: Color, ink: Color): Modifier {
-    val lens = rememberLiquidLens(source) ?: return this
+internal fun Modifier.liquidSurface(source: DockFrostSource?, shape: Shape, corner: Dp, fill: Color, ink: Color,
+    menu: Boolean = false,
+): Modifier {
+    val lens = rememberLiquidLens(source, menu) ?: return this
     val edge = remember { Brush.linearGradient(listOf(Color.White.copy(.6f), Color.White.copy(.10f),
         Color.White.copy(.25f), Color.White.copy(.48f))) }
     return clip(shape).then(lens.locate).drawWithContent {
@@ -180,5 +185,5 @@ internal fun Modifier.liquidMenu(shape: Shape, radius: Dp, fill: Color, ink: Col
         window.windows++
         onDispose { window.windows-- }
     }
-    return liquidSurface(window, shape, radius, fill, ink)
+    return liquidSurface(window, shape, radius, fill, ink, menu = true)
 }

@@ -53,7 +53,7 @@ internal fun PlaylistToolsHost(
                 onClick = { closeMenu(); tools = "mix" })
         }
     }
-    if (tools == "mix") AlertDialog(
+    if (tools == "mix") AuraDialog(
         onDismissRequest = { tools = "" },
         title = { Text(if (excluded) "Allow songs in Your Mix?" else "Hide songs from Your Mix?") },
         text = { Text(if (excluded) "Songs in this playlist can appear in future mixes, subject to any individual feedback."
@@ -63,10 +63,7 @@ internal fun PlaylistToolsHost(
         } },
         dismissButton = { TextButton(onClick = { tools = "" }) { Text("Cancel") } },
     )
-    if (tools == "bulk") ModalBottomSheet(
-        onDismissRequest = { tools = "" },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+    if (tools == "bulk") AuraBottomSheet({ tools = "" }) {
         val destinations by vm.playlists.collectAsStateWithLifecycle()
         PlaylistBulkSheet(entries, destinations.filter { it.id != playlist.id && it.id != LIKED_PLAYLIST_ID },
             done = { tools = "" }, onMove = { ids, destination, first ->
@@ -74,10 +71,7 @@ internal fun PlaylistToolsHost(
                 tools = ""
             })
     }
-    if (tools == "order" || tools == "duplicates") ModalBottomSheet(
-        onDismissRequest = { tools = "" },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+    if (tools == "order" || tools == "duplicates") AuraBottomSheet({ tools = "" }) {
         SongEntrances(tools) {
             if (tools == "order") {
                 val byId = remember(tracks) { firstTracksById(tracks) }

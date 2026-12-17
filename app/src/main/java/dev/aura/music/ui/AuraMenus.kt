@@ -1,9 +1,7 @@
 package dev.aura.music.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,8 +11,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -62,16 +58,6 @@ internal fun rememberChildGlassWindow(): DockFrostSource? =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SheetWithMenus(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val window = rememberChildGlassWindow()
-    ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.recordGlassWindow(window),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        CompositionLocalProvider(LocalGlassWindow provides window) { content() }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 internal fun TrackActionSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val fill = auraMenuSurface()
     val ink = auraMenuInk()
@@ -84,12 +70,7 @@ internal fun TrackActionSheet(onDismissRequest: () -> Unit, content: @Composable
         onSecondaryContainer = ink, outline = ink.copy(.55f), outlineVariant = ink.copy(.25f),
     ) else scheme
     MaterialTheme(colorScheme = colours) {
-        val glass = LocalGlassWindow.current != null
-        ModalBottomSheet(onDismissRequest = onDismissRequest, shape = shape,
-            containerColor = if (glass) Color.Transparent else fill, contentColor = ink,
-            modifier = if (glass) Modifier.liquidMenu(shape, 24.dp, fill, ink)
-                else if (custom) Modifier.border(auraMenuBorder(), shape) else Modifier,
-            tonalElevation = 0.dp,
+        AuraBottomSheet(onDismissRequest, shape = shape, containerColor = fill, contentColor = ink,
             scrimColor = if (custom) Color.Transparent else BottomSheetDefaults.ScrimColor,
             content = content)
     }

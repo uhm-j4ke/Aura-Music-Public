@@ -44,7 +44,7 @@ internal fun OpenLibraryFolder(folder: PlaylistFolder, close: () -> Unit, rename
 @Composable
 internal fun PlaylistFolderNameDialog(folder: PlaylistFolder?, dismiss: () -> Unit, save: (String) -> Unit) {
     var draft by rememberSaveable(folder?.id) { mutableStateOf(folder?.title.orEmpty()) }
-    AlertDialog(
+    AuraDialog(
         onDismissRequest = dismiss,
         title = { Text(if (folder == null) "New playlist folder" else "Rename playlist folder") },
         text = {
@@ -57,7 +57,7 @@ internal fun PlaylistFolderNameDialog(folder: PlaylistFolder?, dismiss: () -> Un
 
 @Composable
 internal fun MoveToFolderDialog(folders: List<PlaylistFolder>, dismiss: () -> Unit, move: (String?) -> Unit) {
-    AlertDialog(
+    AuraDialog(
         onDismissRequest = dismiss,
         title = { Text("Move to folder") },
         text = {

@@ -91,7 +91,7 @@ internal fun SmartPlaylistsScreen(
                 editing = false
             }
         }, delete = rule?.let { { editing = false; deleting = true } })
-    if (deleting && rule != null) AlertDialog(
+    if (deleting && rule != null) AuraDialog(
         onDismissRequest = { deleting = false },
         title = { Text("Delete smart playlist?") },
         text = { Text("This removes the saved rule. Your music stays in the library.") },
@@ -142,21 +142,17 @@ private fun SmartPlaylistEditor(
     var rule by rememberSaveable(current) { mutableStateOf(current?.rule?.name ?: SmartRule.Month.name) }
     val id = remember(current?.id) { current?.id ?: UUID.randomUUID().toString() }
     var saving by remember { mutableStateOf(false) }
-    val window = rememberChildGlassWindow()
-    AlertDialog(
-        modifier = Modifier.recordGlassWindow(window),
+    AuraDialog(
         onDismissRequest = close,
         title = { Text(if (current == null) "New smart playlist" else "Edit smart playlist") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it.take(80) }, label = { Text("Playlist name") }, singleLine = true)
-                CompositionLocalProvider(LocalGlassWindow provides window) {
-                    OptionMenu("Song source", SmartSource.valueOf(source).label, SmartSource.entries.map { it.label }) {
-                        source = SmartSource.entries.first { choice -> choice.label == it }.name
-                    }
-                    OptionMenu("Listening rule", SmartRule.valueOf(rule).label, SmartRule.entries.map { it.label }) {
-                        rule = SmartRule.entries.first { choice -> choice.label == it }.name
-                    }
+                OptionMenu("Song source", SmartSource.valueOf(source).label, SmartSource.entries.map { it.label }) {
+                    source = SmartSource.entries.first { choice -> choice.label == it }.name
+                }
+                OptionMenu("Listening rule", SmartRule.valueOf(rule).label, SmartRule.entries.map { it.label }) {
+                    rule = SmartRule.entries.first { choice -> choice.label == it }.name
                 }
                 if (delete != null) TextButton(onClick = delete) { Text("Delete smart playlist") }
             }

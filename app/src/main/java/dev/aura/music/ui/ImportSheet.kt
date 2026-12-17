@@ -29,7 +29,7 @@ internal fun ImportSheet(vm: MainViewModel, onDismiss: () -> Unit, onOpen: (Stri
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(vm::previewImportFile)
     }
-    SheetWithMenus(onDismiss) {
+    AuraBottomSheet(onDismiss) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -145,7 +145,7 @@ internal fun SourceDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     var artist by remember { mutableStateOf("") }
     var allowed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    AuraDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add an audio source") },
         text = {

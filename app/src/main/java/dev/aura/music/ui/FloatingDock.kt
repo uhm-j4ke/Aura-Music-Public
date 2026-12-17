@@ -36,7 +36,7 @@ internal fun FloatingPlaybackDock(
     if (LocalLandscapeBrowse.current) {
         LandscapeDock(track, playbackRequested, position, duration, selected, look, navigationMotion,
             onNavigate, onOpen, onToggle, onNext, onPrevious, modifier, artworkModifier,
-            minimise, countdownEnabled, dockSearch, onProgressVisible)
+            minimise, countdownEnabled, dockSearch, onProgressVisible, layout)
         return
     }
     val config=LocalConfiguration.current

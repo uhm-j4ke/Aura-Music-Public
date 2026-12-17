@@ -61,7 +61,7 @@ internal fun PlaylistMixPreview(vm: MainViewModel, songs: List<Track>, onClose: 
         playlistPreviewTracks(eligible, saved.associateBy { it.trackId }, prefs, mode, artist)
     }
     val scroll = rememberLazyListState()
-    AlertDialog(
+    AuraDialog(
         onDismissRequest = onClose,
         title = { Text("Playlist sampler") },
         text = {

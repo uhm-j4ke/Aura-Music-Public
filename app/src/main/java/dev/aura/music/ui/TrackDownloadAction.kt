@@ -2,7 +2,6 @@ package dev.aura.music.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -78,7 +77,7 @@ internal fun TrackDownloadMenu(
 
 @Composable
 internal fun RemoveDownloadDialog(title: String, onDismiss: () -> Unit, onRemove: () -> Unit) {
-    AlertDialog(
+    AuraDialog(
         onDismissRequest = onDismiss,
         title = { Text("Remove download?") },
         text = { Text("Remove the offline copy of “$title” from this device? Your playlists and likes stay the same.") },

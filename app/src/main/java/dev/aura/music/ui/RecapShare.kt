@@ -77,7 +77,7 @@ internal fun RecapShareDialog(
             failed = true
         }
     }
-    AlertDialog(
+    AuraDialog(
         onDismissRequest = onClose,
         title = { Text("Share weekly recap") },
         text = {

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -121,7 +120,7 @@ internal fun MoriUpdateSettings(vm: MainViewModel, preferences: Map<String, Stri
             dismissed = revision
             vm.set(MORI_DISMISSED, revision)
         }
-        AlertDialog(
+        AuraDialog(
             onDismissRequest = dismiss,
             title = { Text("New version of Mori detected") },
             text = { Text("Mori ${revision.take(8)} is available upstream. It needs to be included in a signed Aura update before you can install it.") },

@@ -15,6 +15,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -105,7 +106,8 @@ internal fun CollectionActions(
 @Composable
 internal fun searchPagePadding(): PaddingValues {
     if (!LocalLandscapeBrowse.current) return browsingPadding(20.dp)
-    val edge = minOf(pageInset(), 20.dp)
+    val edge = if (LocalTabletBrowse.current) (LocalConfiguration.current.screenWidthDp.dp * .03f).coerceIn(20.dp, 52.dp)
+        else minOf(pageInset(), 20.dp)
     return PaddingValues(start = edge, end = edge, bottom = LocalDockClearance.current + 16.dp)
 }
 

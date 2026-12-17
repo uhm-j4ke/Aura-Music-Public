@@ -85,6 +85,7 @@ internal fun LibraryCollection(
     val simple = LocalSimpleInterface.current
     val ember = LocalEmberInterface.current
     val landscape = LocalLandscapeBrowse.current
+    val tablet = LocalTabletBrowse.current
     val grid = if (simple) landscape else playlistView == SpotifyPlaylistView.Grid
     val entrance = if (playlists) rememberListEntrance(playlistView, cards.isNotEmpty()) else null
     val clearance = LocalDockClearance.current
@@ -115,9 +116,12 @@ internal fun LibraryCollection(
                 if (label == "Downloads") onDownloads?.invoke() else onSection(label)
             }
             val rail = if (landscape) libraryRailWidth(sections) else 0.dp
-            val shelves = if (landscape) LandscapeShelves(maxWidth, LocalDensity.current.fontScale, rail + 16.dp) else null
+            val railInset = if (tablet) 12.dp else 8.dp
+            val shelves = if (landscape) LandscapeShelves(maxWidth, LocalDensity.current.fontScale,
+                rail + railInset * 2, tablet = tablet) else null
             val gutter = shelves?.gutter ?: pageGutter
             val endGutter = shelves?.endGutter ?: gutter
+            val topInset = shelves?.top ?: gutter
             val narrow = maxWidth - gutter - endGutter < 456.dp
             val gap = shelves?.gap ?: 12.dp
             val columns = shelves?.columns ?: when {
@@ -130,7 +134,7 @@ internal fun LibraryCollection(
             LazyColumn(
                 state = state,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = gutter, end = endGutter, top = if (landscape) 4.dp else gutter,
+                contentPadding = PaddingValues(start = gutter, end = endGutter, top = topInset,
                     bottom = 20.dp + clearance + toolbarInset),
             ) {
                 item(key = "library-header") {
@@ -179,7 +183,17 @@ internal fun LibraryCollection(
                         }
                     }
                     val title = if (selection == null) "Library" else section
-                    if (landscape && narrow) {
+                    if (tablet) {
+                        // The rail takes space only on one side. Centre the title on the display.
+                        Box(Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 48.dp),
+                            contentAlignment = Alignment.Center) {
+                            SingleLineLabel(title, Modifier.offset(x = (endGutter - gutter) / 2)
+                                .widthIn(max = 220.dp).semantics { heading() },
+                                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically,
+                                content = headerActions)
+                        }
+                    } else if (landscape && narrow) {
                         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             SingleLineLabel(title, Modifier.weight(1f).semantics { heading() },
                                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -242,7 +256,9 @@ internal fun LibraryCollection(
 
             if (landscape && selection == null) {
                 LibraryRail(sections, section, switch, maxHeight - clearance >= 198.dp,
-                    Modifier.align(Alignment.CenterStart).padding(start = 8.dp, bottom = clearance).width(rail))
+                    Modifier.align(if (tablet) Alignment.TopStart else Alignment.CenterStart)
+                        .padding(start = railInset, top = if (tablet) topInset + 56.dp else 0.dp,
+                            bottom = clearance).width(rail))
             }
             if (selection != null) {
                 LibrarySelectionBar(selection, Modifier.align(Alignment.BottomCenter)

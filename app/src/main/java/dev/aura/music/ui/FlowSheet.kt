@@ -47,7 +47,7 @@ internal fun FlowSheet(
     }
     val paused = mixingSuspended(prefs)
     val allowed = !offlineOnly && !dataSaverEnabled(prefs)
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AuraBottomSheet(close) {
         key(eligible, paused, allowed) {
             val tracks = remember { eligible.map { it.second }.distinctBy { it.id } }
             var arranged by remember { mutableStateOf(true) }

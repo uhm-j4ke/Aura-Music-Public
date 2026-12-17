@@ -51,6 +51,32 @@ class CustomControlsTest {
 
     private suspend fun tap(label: String) = touch(control(label).boundsInRoot.center)
 
+    @Test fun changingDockLayoutLeavesThemeAndSavedChoiceIntact() {
+        view = ComposeView(paparazzi.context)
+        var checked = false
+        val original = mapOf("interfaceStyle" to "Ember", "emberDockLayout" to "Split")
+        view.setContent {
+            root = LocalView.current as RootForTest
+            var prefs by remember { mutableStateOf(original) }
+            MaterialTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    Column { AppearanceSettings(SettingsPage.Dock, prefs, null, { prefs = prefs + it }, {}) }
+                }
+            }
+            LaunchedEffect(Unit) {
+                delay(500)
+                for (choice in listOf("Unified", "Split", "Auto")) {
+                    tap(choice)
+                    assertEquals(original + (DOCK_LAYOUT_OVERRIDE to choice), prefs)
+                    assertEquals(if (choice == "Unified") DockLayout.Unified else DockLayout.Split, effectiveDockLayout(prefs))
+                }
+                checked = true
+            }
+        }
+        paparazzi.gif(view, name = "dock-layout", start = 0, end = 2100, fps = 10)
+        assertTrue(checked)
+    }
+
     @Test fun queueHeaderAndTrackMenusOnlyCaptureWhileOpen() {
         view = ComposeView(paparazzi.context)
         var checked = false

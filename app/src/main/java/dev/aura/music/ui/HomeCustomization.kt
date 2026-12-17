@@ -73,7 +73,7 @@ internal fun HomeLayoutEditor(style: InterfaceStyle, current: HomeLayout, playli
         moved.add(index + delta, section)
         update(layout.copy(order = moved))
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AuraBottomSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             if (choosingPlaylist) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
