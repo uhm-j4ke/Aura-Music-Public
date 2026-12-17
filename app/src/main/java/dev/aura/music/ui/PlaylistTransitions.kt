@@ -64,7 +64,7 @@ internal fun rememberMixControls(vm: MainViewModel, playlist: String, songs: Lis
     val close = { fromId = null; toId = null; defaults = false }
     val index = if (fromId == null) -1 else songs.indexOfFirst { it.first == fromId }
     val valid = index >= 0 && songs.getOrNull(index + 1)?.first == toId && toId != null
-    if (mix.enabled && (defaults || valid)) AuraBottomSheet(close) {
+    if (mix.enabled && (defaults || valid)) AuraBottomSheet(close, sheetMaxWidth = if (widePlaylist()) 1100.dp else BottomSheetDefaults.SheetMaxWidth) {
         if (valid) {
             val (a, from) = songs[index]
             val (b, to) = songs[index + 1]
@@ -128,8 +128,7 @@ internal fun TransitionEditor(
     onClose: () -> Unit, onPlay: (Int, Long) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 640.dp).navigationBarsPadding(),
-        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp)) {
+    val defaults: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Mix transitions", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -141,6 +140,8 @@ internal fun TransitionEditor(
             TransitionOptions(mix.default) { onSave(mix.copy(default = it)) }
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
         }
+    }
+    val pairs: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         items(count = (songs.size - 1).coerceAtLeast(0), key = { songs[it].first }) { i ->
             val (a, from) = songs[i]
             val (b, to) = songs[i + 1]
@@ -172,6 +173,17 @@ internal fun TransitionEditor(
                 }
             }
         }
+    }
+    val padding = PaddingValues(horizontal = 22.dp, vertical = 10.dp)
+    val frame = Modifier.fillMaxWidth().heightIn(max = 640.dp).navigationBarsPadding()
+    if (widePlaylist()) {
+        Row(frame) {
+            LazyColumn(Modifier.weight(1f), contentPadding = padding, content = defaults)
+            LazyColumn(Modifier.weight(1f), contentPadding = padding, content = pairs)
+        }
+    } else LazyColumn(frame, contentPadding = padding) {
+        defaults()
+        pairs()
     }
 }
 

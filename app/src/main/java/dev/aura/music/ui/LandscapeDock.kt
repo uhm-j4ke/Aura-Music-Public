@@ -70,6 +70,7 @@ internal fun LandscapeDock(
     artwork: Modifier, minimise: Boolean, countdown: Boolean, search: DockSearch?,
     progressVisible: ((Boolean) -> Unit)?, layout: DockLayout = DockLayout.Unified,
     rounded: Boolean = LocalUniqueInterface.current,
+    pill: Boolean = false,
 ) {
     val active by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val timeout = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(
@@ -122,7 +123,7 @@ internal fun LandscapeDock(
             androidx.compose.ui.unit.lerp(closed.player, opened.player, fraction), closed.gap)
 
         val height = if (rounded) 64.dp else 66.dp
-        val corner = if (rounded) 32.dp else 28.dp
+        val corner = if (pill) height / 2 else if (rounded) 32.dp else 28.dp
         CompositionLocalProvider(LocalContentColor provides ink, LocalSpotifyStyle provides false) {
             val split = widths.gap > 0.dp
             val group = if (split) Modifier else Modifier.uniqueDockGlass(ink, corner)

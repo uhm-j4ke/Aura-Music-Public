@@ -20,13 +20,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import dev.aura.music.data.Track
 
-@Composable internal fun UniqueDockSurface(ink: Color, playerSurface: Boolean, content: @Composable () -> Unit) {
+@Composable internal fun UniqueDockSurface(ink: Color, playerSurface: Boolean, radius: Dp = 32.dp, content: @Composable () -> Unit) {
     val travel = if (playerSurface) LocalDockSurfaceTransition.current else Modifier
     if (travel == Modifier) {
-        Box(Modifier.uniqueDockGlass(ink, 32.dp)) { content() }
+        Box(Modifier.uniqueDockGlass(ink, radius)) { content() }
     } else {
         Box {
-            Box(Modifier.matchParentSize().then(travel).uniqueDockGlass(ink, 32.dp))
+            Box(Modifier.matchParentSize().then(travel).uniqueDockGlass(ink, radius))
             content()
         }
     }

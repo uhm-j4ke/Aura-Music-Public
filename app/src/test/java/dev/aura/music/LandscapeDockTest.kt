@@ -94,8 +94,9 @@ class LandscapeDockTest {
                 screenWidth = 440, screenHeight = 956, density = Density.MEDIUM,
                 orientation = ScreenOrientation.LANDSCAPE, softButtons = false))
             for (theme in InterfaceStyle.available) for (style in listOf(DockStyle.Rounded, DockStyle.Standard))
-                for (layout in DockLayout.entries) for (active in listOf(false, true)) {
-                    val name = "$theme-$style-$layout-" + (if (wide) "wide" else "phone") + (if (active) "-playing" else "-idle")
+                for ((layout, pill) in DockLayout.entries.map { it to false } + (DockLayout.Split to true))
+                    for (active in listOf(false, true)) {
+                    val name = "$theme-$style-$layout-" + (if (pill) "pill-" else "") + (if (wide) "wide" else "phone") + (if (active) "-playing" else "-idle")
                     val themed = theme == InterfaceStyle.Pulse || theme == InterfaceStyle.Spotify
                     val rounded = style.rounded(theme)
                     var inspected = false
@@ -126,7 +127,7 @@ class LandscapeDockTest {
                                 }) {
                                     FloatingPlaybackDock(if (active) song else null, active, 59000L, song.duration, "Search",
                                         look, false, {}, {}, {}, {}, Modifier.align(Alignment.BottomCenter),
-                                        layout = layout, rounded = rounded)
+                                        layout = layout, rounded = rounded, pill = pill)
                                 }
                             }
                         }

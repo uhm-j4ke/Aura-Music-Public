@@ -12,6 +12,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.*
+import dev.aura.music.ui.LocalLandscapeBrowse
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ComposeView
@@ -50,6 +54,67 @@ class PlaylistContentsSearchTest {
         val track = Track("one", "Midnight Light", "Beyoncé")
         assertEquals(listOf("first" to track, "repeat" to track),
             orderedPlayableEntries(rows.reversed(), mapOf("one" to track)))
+    }
+
+    @Test fun landscapeSwipesScrollAndTheSearchButtonPreservesPosition() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(
+            orientation = com.android.resources.ScreenOrientation.LANDSCAPE))
+        val view = ComposeView(paparazzi.context)
+        var done = false
+        view.setContent {
+            val root = LocalView.current as RootForTest
+            val state = rememberLazyListState()
+            MaterialTheme {
+                CompositionLocalProvider(LocalLandscapeBrowse provides true) {
+                    PlaylistSearchViewport(state, toolbar = { PlaylistToolbar({}, it) }) { scroll, _ ->
+                        LazyColumn(Modifier.fillMaxSize(), state = scroll) {
+                            items(40) { Text("Track $it", Modifier.height(54.dp)) }
+                        }
+                    }
+                }
+            }
+            LaunchedEffect(Unit) {
+                fun find(node: SemanticsNode, name: String): SemanticsNode? {
+                    if (node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(name) == true) return node
+                    return node.children.firstNotNullOfOrNull { find(it, name) }
+                }
+                fun button(name: String) = requireNotNull(find(root.semanticsOwner.unmergedRootSemanticsNode, name))
+                    .boundsInRoot.center
+                var down = 0L
+                fun touch(action: Int, x: Float, y: Float) {
+                    if (action == MotionEvent.ACTION_DOWN) down = SystemClock.uptimeMillis()
+                    val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+                    try { view.dispatchTouchEvent(event) } finally { event.recycle() }
+                }
+                suspend fun tap(name: String) {
+                    val at = button(name)
+                    touch(MotionEvent.ACTION_DOWN, at.x, at.y)
+                    touch(MotionEvent.ACTION_UP, at.x, at.y)
+                    delay(250)
+                }
+                delay(300)
+                val search = "Search this playlist"
+                val initial = button(search)
+                touch(MotionEvent.ACTION_DOWN, view.width * .45f, view.height * .8f)
+                for (i in 1..5) {
+                    delay(65)
+                    touch(MotionEvent.ACTION_MOVE, view.width * .45f, view.height * (.8f - i * .1f))
+                }
+                delay(160)
+                touch(MotionEvent.ACTION_UP, view.width * .45f, view.height * .3f)
+                delay(350)
+                assertTrue(state.firstVisibleItemIndex > 0)
+                assertEquals(initial, button(search))
+                val index = state.firstVisibleItemIndex
+                tap(search)
+                tap("Close playlist search")
+                assertEquals(initial, button(search))
+                assertEquals(index, state.firstVisibleItemIndex)
+                done = true
+            }
+        }
+        paparazzi.gif(view, name = "landscape-search", start = 0, end = 2000, fps = 16)
+        assertTrue("Landscape search opened only by tapping and returned to the same track", done)
     }
 
     @Test fun oneUpwardSwipeRevealsSearchEvenWhenPlaylistFitsOnScreen() {

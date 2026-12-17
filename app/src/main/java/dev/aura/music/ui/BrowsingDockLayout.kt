@@ -34,6 +34,23 @@ internal fun BrowsingDockLayout(
 ) {
     var pixels by remember{mutableIntStateOf(0)}
     val clearance=with(LocalDensity.current){pixels.toDp()}
+    FrostedScene(modifier, frostLook, liveFrost, vibrantFrost, overlay = {
+        dock(Modifier.align(Alignment.BottomCenter).onSizeChanged { pixels = it.height })
+    }) {
+        CompositionLocalProvider(LocalDockClearance provides clearance) {
+            backdrop()
+            content()
+        }
+    }
+}
+
+// Each floating control samples its own sibling content, never a layer containing itself.
+@Composable
+internal fun FrostedScene(
+    modifier: Modifier, frostLook: PlayerLook?, liveFrost: Boolean, vibrantFrost: Boolean,
+    overlay: @Composable BoxScope.() -> Unit,
+    content: @Composable () -> Unit,
+) {
     val scene = if (liveFrost && frostLook != null && Build.VERSION.SDK_INT >= 31) rememberGraphicsLayer() else null
     val scenePosition = remember { mutableStateOf<DockFrostPosition?>(null) }
     val liquid = scene != null && LocalGlassWindow.current != null
@@ -64,13 +81,8 @@ internal fun BrowsingDockLayout(
     CompositionLocalProvider(LocalDockFrost provides frost) {
         RefreshDockFrostDuringBack(LocalShellBackPreviewAlpha.current)
         Box(modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalDockClearance provides clearance) {
-                Box(Modifier.matchParentSize().then(capture)) {
-                    backdrop()
-                    content()
-                }
-            }
-            dock(Modifier.align(Alignment.BottomCenter).onSizeChanged{pixels=it.height})
+            Box(Modifier.matchParentSize().then(capture)) { content() }
+            overlay()
         }
     }
 }

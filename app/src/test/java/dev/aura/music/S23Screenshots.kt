@@ -101,6 +101,14 @@ class S23Screenshots {
     @Test fun compact() = scan(listOf("Playlist", "Flow", "FlowPartial", "BeatMatch", "Pair", "Queue", "Home",
         "Library", "Search", "Settings-Home", "Wheel", "Settings-Playback", "Settings-Downloads", "Settings-Lyrics", "Selection"), compact = true)
 
+    @Test fun landscape176() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = device.copy(orientation = ScreenOrientation.LANDSCAPE))
+        scan(listOf("Playlist", "PlaylistEnd", "Library", "Search", "Pair", "PairBars", "Transitions",
+            "Settings-Home", "Settings-Appearance", "Settings-Dock", "Settings-Motion", "Settings-Downloads",
+            "Settings-Management", "Settings-Playback"), landscape = true)
+        scan(listOf("Playlist", "Pair", "Settings-Dock", "Settings-Motion", "Settings-Downloads"), large = true, landscape = true)
+    }
+
     @Test fun landscape() {
         paparazzi.unsafeUpdateConfig(deviceConfig = device.copy(orientation = ScreenOrientation.LANDSCAPE))
         scan(listOf("Home", "Search", "SearchHistory", "Library", "List", "Selection", "Local", "Playlist", "HomeSongs"),
@@ -326,7 +334,7 @@ class S23Screenshots {
                                     {}, {}, {}, {}, modifier.onGloballyPositioned { dockTop = it.boundsInRoot().top },
                                     dockSearch = if (page.startsWith("Search"))
                                         DockSearch(if (page == "Search") "Night" else "", "Blend", {}, {}) else null,
-                                    layout = if (large || (LocalTabletBrowse.current && simple)) DockLayout.Split else DockLayout.Unified,
+                                    pill = large, layout = if (large || (LocalTabletBrowse.current && simple)) DockLayout.Split else DockLayout.Unified,
                                     controlsStyle = playerControlsStyle(prefs, false))
                             }) { Browse(page) }
                         }
@@ -387,19 +395,23 @@ class S23Screenshots {
                 // Only scroll to the last item after the dock has measured its actual clearance.
                 if (page == "PlaylistEnd" && LocalDockClearance.current == 0.dp) return
                 val state = rememberLazyListState(if (page == "PlaylistEnd") songs.size else 0)
-                PlaylistSearchViewport(state, toolbar = { reveal ->
+                PlaylistSearchViewport(state, inlineHeader = playlist, toolbar = { reveal ->
                     PlaylistToolbar({}, reveal) {
-                        if (playlist && !spotify) Action(Icons.Rounded.Add, "Add songs to playlist") {}
+                        if (playlist && (!spotify || widePlaylist())) Action(Icons.Rounded.Add, "Add songs to playlist") {}
                         BrowseAction(Icons.Rounded.MoreVert, "Manage", {})
                     }
                 }) { scroll, _ ->
                     CollectionViewport(scroll, topPadding = 0.dp) {
                         item {
-                            EntityHero("Late Night Drive", "11 songs", song.artwork)
-                            if (spotify) SpotifyPlaylistActions(true, mix, false, {}, {}, {}, {}, {}, download = {})
-                            else {
-                                CollectionActions(onPlay = {}, onShuffle = {})
-                                if (playlist) controls.Header()
+                            if (playlist && widePlaylist()) {
+                                WidePlaylistHeader("Late Night Drive", "11 songs", song.artwork, songs.size, controls, {}, {})
+                            } else {
+                                EntityHero("Late Night Drive", "11 songs", song.artwork)
+                                if (spotify) SpotifyPlaylistActions(true, mix, false, {}, {}, {}, {}, {}, download = {})
+                                else {
+                                    CollectionActions(onPlay = {}, onShuffle = {})
+                                    if (playlist) controls.Header()
+                                }
                             }
                         }
                         items(songs.size) { index ->
@@ -408,10 +420,11 @@ class S23Screenshots {
                                 lastSongBottom = it.boundsInRoot().bottom
                                 songWidth = it.boundsInRoot().width
                             } else Modifier
-                            CompositionLocalProvider(LocalPlaylistPosition provides if (playlist) index + 1 else null) {
-                                SongRow(track, downloaded = index == 1, modifier = measure)
+                            PlaylistTrackLine(controls, playable, index, playlist) {
+                                CompositionLocalProvider(LocalPlaylistPosition provides if (playlist) index + 1 else null) {
+                                    SongRow(track, downloaded = index == 1, modifier = measure)
+                                }
                             }
-                            if (playlist) controls.Link(playable, index)
                         }
                     }
                 }
@@ -439,7 +452,7 @@ class S23Screenshots {
                 SettingsPage.YouTube -> YouTubeSettings(true, "Mira Cole", "mira@example.com", null, {}, {})
                 SettingsPage.Accounts -> {
                     ProfileSettings(AuraProfile("Mira Cole", song.artwork), {}, {}, {})
-                    SettingsPanel(spacing = 0.dp) {
+                    if (!LocalSettingsSplit.current) SettingsPanel(spacing = 0.dp) {
                         SettingsLink(SettingsPage.YouTube, "Mira Cole", {})
                         HorizontalDivider()
                         SettingsLink(SettingsPage.Analytics, null, {})
@@ -447,19 +460,15 @@ class S23Screenshots {
                 }
                 SettingsPage.AppIcon -> LauncherIconChoices(LauncherIcon.Original) {}
                 SettingsPage.Management -> ManagementSettings(false, {}, {}, {}) {
-                    SettingsPanel { SettingsLink(SettingsPage.LowEnergy, "Off", {}) }
+                    if (!LocalSettingsSplit.current) SettingsPanel { SettingsLink(SettingsPage.LowEnergy, "Off", {}) }
                     PlaybackEngineSettings(false, false) {}
                 }
-                SettingsPage.Downloads -> SettingsPanel {
-                    SettingToggle("Download on Wi-Fi only", true) {}
-                    SmartDownloadControls(prefs + ("smartDownloads" to "true"), SmartDownloadStatus(enabled = true, usedBytes = 83000000), {}, {})
-                    SettingToggle("Offline-only library", false) {}
-                    DownloadOptions(prefs) { _, _ -> }
-                }
+                SettingsPage.Downloads -> DownloadSettings(prefs + ("smartDownloads" to "true"),
+                    SmartDownloadStatus(enabled = true, usedBytes = 83000000), { _, _ -> }, {}, {})
                 SettingsPage.LowEnergy -> LowEnergySettings(prefs) { _, _ -> }
                 SettingsPage.Analytics -> AnalyticsOverview(summary, 7, "History", {}, {}, {}, week, {},
                     appearance = style, onTrends = {})
-                SettingsPage.Appearance, SettingsPage.Theme, SettingsPage.Dock, SettingsPage.Background,
+                SettingsPage.Appearance, SettingsPage.Theme, SettingsPage.Dock, SettingsPage.Motion, SettingsPage.Background,
                 SettingsPage.Interface, SettingsPage.Player -> AppearanceSettings(it, prefs, song, {}, {})
             }
         }

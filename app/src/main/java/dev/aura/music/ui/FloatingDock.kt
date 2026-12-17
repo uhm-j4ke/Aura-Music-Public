@@ -33,11 +33,12 @@ internal fun FloatingPlaybackDock(
     onProgressVisible: ((Boolean) -> Unit)? = null,
     dockSearch: DockSearch? = null,
     rounded: Boolean = LocalUniqueInterface.current,
+    pill: Boolean = false,
 ) {
     if (LocalLandscapeBrowse.current) {
         LandscapeDock(track, playbackRequested, position, duration, selected, look, navigationMotion,
             onNavigate, onOpen, onToggle, onNext, onPrevious, modifier, artworkModifier,
-            minimise, countdownEnabled, dockSearch, onProgressVisible, layout, rounded)
+            minimise, countdownEnabled, dockSearch, onProgressVisible, layout, rounded, pill)
         return
     }
     val config=LocalConfiguration.current
@@ -56,10 +57,10 @@ internal fun FloatingPlaybackDock(
                 FloatingPlaybackDock(track, playing, position, duration, selected, look, motion, navigate, open,
                     toggle, next, navigationMotion = navigationMotion, artworkModifier = artworkModifier.then(cover),
                     playbackRequested = playbackRequested,
-                    controlsStyle = controlsStyle, layout = layout, onPrevious = previous, showNavigation = false, rounded = rounded)
+                    controlsStyle = controlsStyle, layout = layout, onPrevious = previous, showNavigation = false, rounded = rounded, pill = pill)
             },
             navigationSurface = {
-                if (rounded) Box(Modifier.fillMaxSize().uniqueDockGlass(look.foreground, 32.dp))
+                if (rounded || pill) Box(Modifier.fillMaxSize().uniqueDockGlass(look.foreground, navigationHeight / 2))
                 else DockGlass(look, track.artwork, motion) {}
             },
             navigation = { navigate ->
@@ -93,12 +94,13 @@ internal fun FloatingPlaybackDock(
             if (layout == DockLayout.Split) {
                 Column(full, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (track != null) {
-                        if (themedPlayer) UniqueDockSurface(ink, playerSurface = true) { player(full) }
+                        if (pill) UniqueDockSurface(ink, playerSurface = true, radius = 48.dp) { player(full) }
+                        else if (themedPlayer) UniqueDockSurface(ink, playerSurface = true) { player(full) }
                         else DockGlass(look, track.artwork, motion, playerSurface = true) { player(full) }
                     }
                     when {
                         !showNavigation -> tabs(full)
-                        rounded -> Box(full.uniqueDockGlass(ink, 32.dp)) { tabs(full) }
+                        rounded || pill -> Box(full.uniqueDockGlass(ink, navigationHeight / 2)) { tabs(full) }
                         else -> DockGlass(look, track?.artwork, motion) { tabs(full) }
                     }
                 }

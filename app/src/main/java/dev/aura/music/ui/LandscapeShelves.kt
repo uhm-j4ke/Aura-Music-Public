@@ -28,13 +28,13 @@ import androidx.compose.ui.unit.*
 import dev.aura.music.data.Track
 import dev.aura.music.provider.CatalogueItem
 
-/** Keep the phone's four-column composition. Tablets spend the extra width on covers. */
+/** Keep Home at four columns. Library uses the space opposite its rail for another cover. */
 internal class LandscapeShelves(width: Dp, fontScale: Float, rail: Dp = 0.dp, tablet: Boolean = false) {
+    private val library = rail > 0.dp
     private val edge = if (tablet) (width * .03f).coerceIn(20.dp, 52.dp)
-        else maxOf((width - (width * .78f).coerceIn(640.dp, 960.dp)) / 2, 12.dp)
+        else if (library) 12.dp else maxOf((width - (width * .78f).coerceIn(640.dp, 960.dp)) / 2, 12.dp)
     val gutter = maxOf(edge, rail)
-    // On tablets only the leading side needs room for the Library rail.
-    val endGutter = if (tablet) edge else (width - gutter - 456.dp).coerceIn(12.dp, gutter)
+    val endGutter = if (tablet || library) edge else (width - gutter - 456.dp).coerceIn(12.dp, gutter)
     private val body = (width - gutter - endGutter).coerceAtLeast(0.dp)
     val gap = when {
         tablet -> (width * .014f).coerceIn(12.dp, 20.dp)
@@ -44,7 +44,7 @@ internal class LandscapeShelves(width: Dp, fontScale: Float, rail: Dp = 0.dp, ta
     private val scale = fontScale.coerceAtLeast(1f)
     private val minCover = if (tablet) 104.dp + width * .032f + 84.dp * (scale - 1f)
         else 104.dp * scale
-    val columns = ((body + gap) / (minCover + gap)).toInt().coerceIn(2, if (tablet) 10 else 4)
+    val columns = ((body + gap) / (minCover + gap)).toInt().coerceIn(2, if (tablet) 10 else if (library) 5 else 4)
     val cover = (body - gap * (columns - 1)).coerceAtLeast(0.dp) / columns
     val top = if (tablet) 12.dp else 4.dp
 }

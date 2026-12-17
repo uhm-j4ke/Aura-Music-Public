@@ -12,6 +12,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,9 +54,36 @@ internal class PlaylistContentsIndex<T>(items: List<T>, text: (T) -> String) {
     }
 }
 
+internal val LocalPlaylistTopInset = staticCompositionLocalOf { 0.dp }
+internal val LocalInlinePlaylistHeader = staticCompositionLocalOf { false }
+
+@Composable
+internal fun widePlaylist(): Boolean {
+    val config = LocalConfiguration.current
+    return LocalLandscapeBrowse.current && (!LocalTabletBrowse.current || config.screenWidthDp > config.screenHeightDp)
+}
+
+@Composable
+private fun PlaylistPill(content: @Composable RowScope.() -> Unit) {
+    val ink = LocalDockColours.current.background?.readableInk() ?: LocalContentColor.current
+    CompositionLocalProvider(LocalContentColor provides ink) {
+        Row(Modifier.uniqueDockGlass(ink, 28.dp).padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+}
+
 @Composable
 internal fun PlaylistToolbar(onBack: () -> Unit, reveal: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (widePlaylist()) {
+            PlaylistPill { Action(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack) }
+            Spacer(Modifier.weight(1f))
+            PlaylistPill {
+                BrowseAction(Icons.Rounded.Search, "Search this playlist", reveal)
+                trailing()
+            }
+            return@Row
+        }
         Action(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
         Spacer(Modifier.weight(1f))
         BrowseAction(Icons.Rounded.Search, "Search this playlist", reveal)
@@ -64,6 +95,7 @@ internal fun PlaylistToolbar(onBack: () -> Unit, reveal: () -> Unit, trailing: @
 internal fun PlaylistSearchViewport(
     state: LazyListState,
     topPadding: Dp = pageInset(),
+    inlineHeader: Boolean = false,
     toolbar: @Composable (() -> Unit) -> Unit,
     content: @Composable (LazyListState, String) -> Unit,
 ) {
@@ -122,6 +154,41 @@ internal fun PlaylistSearchViewport(
     }
     if (LocalOnBackPressedDispatcherOwner.current != null) {
         BackHandler(enabled = active && expanded, onBack = dismiss)
+    }
+    if (widePlaylist()) {
+        val source = LocalDockFrost.current
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // At the top of the list the heading can sit between the two floating pills.
+            // Give large fonts and narrow windows a separate line instead.
+            val inline = inlineHeader && !expanded && maxWidth - topPadding * 2 >= 800.dp &&
+                LocalDensity.current.fontScale <= 1.1f
+            val inset = when {
+                inline -> 0.dp
+                expanded -> 72.dp
+                else -> 60.dp
+            }
+            CompositionLocalProvider(LocalPlaylistTopInset provides inset, LocalInlinePlaylistHeader provides inline) {
+                FrostedScene(Modifier.imePadding(), source?.look, source?.layer != null, source?.vibrant == true,
+                    overlay = {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = topPadding, vertical = 4.dp),
+                            contentAlignment = Alignment.TopCenter) {
+                            if (!expanded) toolbar(reveal)
+                            else {
+                                val requester = remember { FocusRequester() }
+                                PlaylistPill {
+                                    IconButton(dismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close playlist search") }
+                                    BrowseSearchField(query, "Search in playlist", {
+                                        query = it
+                                        results.requestScrollToItem(0)
+                                    }, Modifier.weight(1f).focusRequester(requester))
+                                }
+                                LaunchedEffect(active) { if (active) requester.requestFocus() }
+                            }
+                        }
+                    }) { content(if (query.isBlank()) state else results, query) }
+            }
+        }
+        return
     }
     val revealMotion = if (style == MotionStyle.MatchAppearance) when (profile) {
         AuraMotion.Classic -> MotionStyle.Smooth

@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -39,6 +40,7 @@ import dev.aura.music.MainViewModel
 import dev.aura.music.lowEnergyUsageEnabled
 import dev.aura.music.analytics.LISTENING_HISTORY
 import dev.aura.music.diagnostics.saveTo
+import dev.aura.music.offline.SmartDownloadStatus
 import dev.aura.music.playback.AudioQualitySetting
 import dev.aura.music.playback.audioQualityChoices
 import dev.aura.music.playback.CROSSFADE_SECONDS
@@ -68,7 +70,8 @@ internal enum class SettingsPage(val title: String, val icon: ImageVector) {
     Theme("Theme", Icons.Rounded.DarkMode),
     AppIcon("App icon", Icons.Rounded.Apps),
     Background("Background", Icons.Rounded.Image),
-    Dock("Dock and motion", Icons.Rounded.MotionPhotosOn),
+    Dock("Dock", Icons.Rounded.Dock),
+    Motion("Motion", Icons.Rounded.MotionPhotosOn),
     YouTube("YouTube Music", Icons.Rounded.PlayCircle),
     LowEnergy("Low energy usage", Icons.Rounded.BatterySaver),
 }
@@ -97,7 +100,7 @@ internal fun SettingsScreen(
     val page = settingsPageForKey(stack.lastOrNull()) ?: SettingsPage.Home
     val pages = rememberSaveableStateHolder()
     val back = {
-        if (stack.size == 1) onBack()
+        if (stack.size <= 1) onBack()
         else {
             pages.removeState(stack.last())
             onStackChange(ArrayList(stack.dropLast(1)))
@@ -117,57 +120,56 @@ internal fun SettingsScreen(
     val previous = settingsPageForKey(stack.getOrNull(stack.lastIndex - 1))
     SettingsWindow(page, artwork, light, motion, back, pages, previous, stack.size,
         solidBlack = solidBlack, neutralControls = neutralControls, appStyle = style,
-        background = if (lowPower) AppBackground.Solid else appBackground(p, style)) { shown ->
+        background = if (lowPower) AppBackground.Solid else appBackground(p, style),
+        openPage = { target ->
+            val entry = settingsPageForKey(stack.firstOrNull()) ?: SettingsPage.Home
+            val next = settingsRailPath(entry, target)
+            if (next != stack) onStackChange(next)
+        }) { shown ->
         when (shown) {
-                SettingsPage.Home -> SettingsHub(open)
-                SettingsPage.Appearance, SettingsPage.Interface, SettingsPage.Player, SettingsPage.Theme,
-                SettingsPage.Background, SettingsPage.Dock, SettingsPage.AppIcon ->
-                    AppearanceSettings(shown, p, vm.current, set, open)
-                SettingsPage.Playback -> PlaybackSettings(p, vm::set)
-                SettingsPage.Accounts -> {
-                    AuraProfileSettings(vm, LocalAuraProfile.current)
-                    SettingsPanel(spacing = 0.dp) {
-                        val account by vm.graph.youtube.account.collectAsStateWithLifecycle()
-                        SettingsLink(SettingsPage.YouTube, account.name.takeIf { account.connected && it.isNotBlank() }, open)
-                        HorizontalDivider(color = LocalContentColor.current.copy(alpha = .12f))
-                        SettingsLink(SettingsPage.Analytics, null, open)
-                    }
+            SettingsPage.Home -> SettingsHub(open)
+            SettingsPage.Appearance, SettingsPage.Interface, SettingsPage.Player, SettingsPage.Theme,
+            SettingsPage.Background, SettingsPage.Dock, SettingsPage.Motion, SettingsPage.AppIcon ->
+                AppearanceSettings(shown, p, vm.current, set, open)
+            SettingsPage.Playback -> PlaybackSettings(p, vm::set)
+            SettingsPage.Accounts -> {
+                AuraProfileSettings(vm, LocalAuraProfile.current)
+                if (!LocalSettingsSplit.current) SettingsPanel(spacing = 0.dp) {
+                    val account by vm.graph.youtube.account.collectAsStateWithLifecycle()
+                    SettingsLink(SettingsPage.YouTube, account.name.takeIf { account.connected && it.isNotBlank() }, open)
+                    HorizontalDivider(color = LocalContentColor.current.copy(alpha = .12f))
+                    SettingsLink(SettingsPage.Analytics, null, open)
                 }
-                SettingsPage.Analytics -> if (LocalNavigationActive.current) {
-                    AnalyticsSettings(vm, p[LISTENING_HISTORY] != "false", style)
+            }
+            SettingsPage.Analytics -> if (LocalNavigationActive.current) {
+                AnalyticsSettings(vm, p[LISTENING_HISTORY] != "false", style)
+            }
+            SettingsPage.Management -> ManagementSettings(
+                enabled = dev.aura.music.ultraLowPowerEnabled(p),
+                onPower = { vm.set(dev.aura.music.ULTRA_LOW_POWER, it.toString()) },
+                onExport = { export.launch("Aura-diagnostics-${BuildConfig.VERSION_NAME}.json") },
+                onClear = {
+                    vm.task {
+                        withContext(Dispatchers.IO) { vm.graph.diagnostics.clear() }
+                        vm.notify("Diagnostics cleared.")
+                    }
+                },
+            ) {
+                if (!LocalSettingsSplit.current) SettingsPanel {
+                    SettingsLink(SettingsPage.LowEnergy, if (lowEnergyUsageEnabled(p)) "On" else "Off", open)
                 }
-                SettingsPage.Management -> ManagementSettings(
-                    enabled = dev.aura.music.ultraLowPowerEnabled(p),
-                    onPower = { vm.set(dev.aura.music.ULTRA_LOW_POWER, it.toString()) },
-                    onExport = { export.launch("Aura-diagnostics-${BuildConfig.VERSION_NAME}.json") },
-                    onClear = {
-                        vm.task {
-                            withContext(Dispatchers.IO) { vm.graph.diagnostics.clear() }
-                            vm.notify("Diagnostics cleared.")
-                        }
-                    },
-                ) {
-                    SettingsPanel {
-                        SettingsLink(SettingsPage.LowEnergy, if (lowEnergyUsageEnabled(p)) "On" else "Off", open)
-                    }
-                    val powerSave = dev.aura.music.ultraLowPowerEnabled(p)
-                    PlaybackEngineSettings(p[EXPERIMENTAL_PLAYBACK_FIRST] == "true", powerSave) {
-                        vm.set(EXPERIMENTAL_PLAYBACK_FIRST, it.toString())
-                    }
-                    MoriUpdateSettings(vm, p, powerSave)
+                val powerSave = dev.aura.music.ultraLowPowerEnabled(p)
+                PlaybackEngineSettings(p[EXPERIMENTAL_PLAYBACK_FIRST] == "true", powerSave) {
+                    vm.set(EXPERIMENTAL_PLAYBACK_FIRST, it.toString())
                 }
-                SettingsPage.LowEnergy -> LowEnergySettings(p, vm::set)
-                SettingsPage.Downloads -> SettingsPanel {
-                    SettingToggle("Download on Wi-Fi only", p["wifiOnly"] != "false") {
-                        vm.set("wifiOnly", it.toString())
-                    }
-                    val smart by vm.graph.offline.smart.status.collectAsStateWithLifecycle()
-                    SmartDownloadControls(p,smart,{values->vm.task{vm.graph.preferences.setAll(values)}},
-                        onClear={vm.graph.offline.smart.clearAutomatic()})
-                    SettingToggle("Offline-only library", p["offlineOnly"] == "true") {
-                        vm.set("offlineOnly", it.toString())
-                    }
-                    DownloadOptions(p, vm::set)
+                MoriUpdateSettings(vm, p, powerSave)
+            }
+            SettingsPage.LowEnergy -> LowEnergySettings(p, vm::set)
+            SettingsPage.Downloads -> {
+                val smart by vm.graph.offline.smart.status.collectAsStateWithLifecycle()
+                DownloadSettings(p, smart, vm::set,
+                    setAll = { values -> vm.task { vm.graph.preferences.setAll(values) } },
+                    clearAutomatic = { vm.graph.offline.smart.clearAutomatic() }) {
                     val ds by vm.downloads.collectAsStateWithLifecycle()
                     Text(
                         "${ds.sumOf {it.bytes}/1024/1024} MB downloaded · Cache limit applies after restart",
@@ -194,25 +196,26 @@ internal fun SettingsScreen(
                         Text("Retry failed downloads")
                     }
                 }
-                SettingsPage.Lyrics -> LyricsSettings(p, vm::set)
-                SettingsPage.Sources -> SourcesSettings(onLocal, onSource, open)
-                SettingsPage.Backup -> LibraryBackupSettings(vm)
-                SettingsPage.YouTube -> {
-                    val account by vm.graph.youtube.account.collectAsStateWithLifecycle()
-                    val notice by vm.graph.youtube.notice.collectAsStateWithLifecycle()
-                    val context = LocalContext.current
-                    YouTubeSettings(account.connected, account.name, account.email, notice, connect = {
-                        context.startActivity(Intent(context, dev.aura.music.auth.YouTubeLoginActivity::class.java))
-                    }, disconnect = {
-                        vm.task {
-                            vm.graph.youtube.disconnect()
-                            vm.controller?.stop()
-                            vm.refreshHome()
-                            vm.notify("YouTube account disconnected. Local playlists are kept.")
-                        }
-                    })
-                }
-                SettingsPage.About -> AboutSettings(vm.queue.size, vm.tracks.collectAsStateWithLifecycle().value.size)
+            }
+            SettingsPage.Lyrics -> LyricsSettings(p, vm::set)
+            SettingsPage.Sources -> SourcesSettings(onLocal, onSource, open)
+            SettingsPage.Backup -> LibraryBackupSettings(vm)
+            SettingsPage.YouTube -> {
+                val account by vm.graph.youtube.account.collectAsStateWithLifecycle()
+                val notice by vm.graph.youtube.notice.collectAsStateWithLifecycle()
+                val context = LocalContext.current
+                YouTubeSettings(account.connected, account.name, account.email, notice, connect = {
+                    context.startActivity(Intent(context, dev.aura.music.auth.YouTubeLoginActivity::class.java))
+                }, disconnect = {
+                    vm.task {
+                        vm.graph.youtube.disconnect()
+                        vm.controller?.stop()
+                        vm.refreshHome()
+                        vm.notify("YouTube account disconnected. Local playlists are kept.")
+                    }
+                })
+            }
+            SettingsPage.About -> AboutSettings(vm.queue.size, vm.tracks.collectAsStateWithLifecycle().value.size)
         }
     }
     if (confirmRemoval) MaterialTheme(
@@ -275,8 +278,11 @@ internal fun SettingsWindow(
     neutralControls: Boolean = false,
     appStyle: InterfaceStyle? = null,
     background: AppBackground = AppBackground.ArtworkBlur,
+    openPage: (SettingsPage) -> Unit = {},
     content: @Composable (SettingsPage) -> Unit,
 ) {
+    val window = LocalConfiguration.current
+    val split = wideBrowseWindow(window.screenWidthDp, window.screenHeightDp)
     val cover = rememberPlayerLook(artwork.takeUnless { solidBlack })
     val profile = auraMotionProfile()
     val look = remember(cover, light, solidBlack, appStyle) {
@@ -298,6 +304,7 @@ internal fun SettingsWindow(
         CompositionLocalProvider(
             LocalContentColor provides look.foreground,
             LocalSettingsAppearance provides appStyle,
+            LocalSettingsSplit provides split,
             LocalPlayerMotionProfile provides profile,
             LocalSpotifyStyle provides (appStyle == null || appStyle == InterfaceStyle.Spotify),
             LocalEmberInterface provides ember,
@@ -308,38 +315,51 @@ internal fun SettingsWindow(
             LocalClassicInterface provides (appStyle == InterfaceStyle.Classic),
         ) {
             Box(Modifier.fillMaxSize()) {
-                NavigationPages(
-                    page = SettingsDestination(page, depth),
-                    previous = previous?.let { SettingsDestination(it, depth - 1) },
-                    onBack = onBack,
-                    motion = motion,
-                    surface = look.background,
-                    backdrop = {
-                        val artworkMotion = LocalAppMotion.current?.artwork ?: motion
-                        AppBackgroundSurface(look, background, artwork, artworkMotion, solidBlack, strong = true)
-                    },
-                    direction = { from, to -> if (to.depth < from.depth) -1 else 1 },
-                    modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-                ) { destination ->
-                    val shown = destination.page
-                    stateHolder.SaveableStateProvider(shown.name) {
-                        PulseSectionButtons(shown) {
-                            val scroll = rememberScrollState()
-                            val spacing = if (appStyle == InterfaceStyle.Classic) 17.dp else 14.dp
-                            Column(Modifier.fillMaxSize().padding(horizontal = pageInset())) {
-                                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    if (pulse || ember) BrowseAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-                                    else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                                    Text(shown.title, Modifier.weight(1f).semantics { heading() },
-                                        style = if (pulse || ember) MaterialTheme.typography.headlineMedium
-                                            else MaterialTheme.typography.headlineSmall,
-                                        fontWeight = if (appStyle == InterfaceStyle.Classic) FontWeight.Bold else FontWeight.ExtraBold)
-                                }
-                                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(top = 4.dp, bottom = 24.dp),
-                                    verticalArrangement = Arrangement.spacedBy(spacing)) {
-                                    SongEntrances(shown, isScrolling = { scroll.isScrollInProgress }) { content(shown) }
+                val artworkMotion = LocalAppMotion.current?.artwork ?: motion
+                val backdrop: @Composable () -> Unit = {
+                    AppBackgroundSurface(look, background, artwork, artworkMotion, solidBlack, strong = true)
+                }
+                if (split) backdrop()
+                Row(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    if (split) {
+                        SettingsRail(page, (window.screenWidthDp * .31f).dp.coerceIn(146.dp, 330.dp), onBack, openPage)
+                        VerticalDivider(color = look.foreground.copy(alpha = .12f))
+                    }
+                    NavigationPages(
+                        page = SettingsDestination(page, depth),
+                        previous = previous?.let { SettingsDestination(it, depth - 1) },
+                        onBack = onBack,
+                        motion = motion,
+                        surface = look.background,
+                        backdrop = if (split) null else backdrop,
+                        direction = { from, to -> if (to.depth < from.depth) -1 else 1 },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) { destination ->
+                        val shown = if (split) destination.page.detail() else destination.page
+                        val stateKey = if (destination.page == shown) shown.name else "wide-${shown.name}"
+                        stateHolder.SaveableStateProvider(stateKey) {
+                            PulseSectionButtons(shown) {
+                                val scroll = rememberScrollState()
+                                val spacing = if (appStyle == InterfaceStyle.Classic) 17.dp else 14.dp
+                                val inset = if (split && window.screenWidthDp < 760) 10.dp else pageInset()
+                                Column(Modifier.fillMaxSize().padding(horizontal = inset)) {
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        if (!split) {
+                                            if (pulse || ember) BrowseAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
+                                            else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                                        }
+                                        Text(shown.title, Modifier.weight(1f).semantics { heading() },
+                                            style = if (split) MaterialTheme.typography.titleLarge
+                                                else if (pulse || ember) MaterialTheme.typography.headlineMedium
+                                                else MaterialTheme.typography.headlineSmall,
+                                            fontWeight = if (appStyle == InterfaceStyle.Classic) FontWeight.Bold else FontWeight.ExtraBold)
+                                    }
+                                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(top = 4.dp, bottom = 24.dp),
+                                        verticalArrangement = Arrangement.spacedBy(spacing)) {
+                                        SongEntrances(shown, isScrolling = { scroll.isScrollInProgress }) { content(shown) }
+                                    }
                                 }
                             }
                         }
@@ -353,14 +373,14 @@ internal fun SettingsWindow(
 @Composable
 internal fun SettingsHub(open: (SettingsPage) -> Unit) {
     SettingsPanel(spacing = 0.dp) {
-        listOf(SettingsPage.Appearance, SettingsPage.Playback, SettingsPage.Downloads, SettingsPage.Lyrics)
+        settingsSections.take(4)
             .forEachIndexed { index, entry ->
                 if (index > 0) HorizontalDivider(color = LocalContentColor.current.copy(alpha = .12f))
                 SettingsLink(entry, null, open)
             }
     }
     SettingsPanel(spacing = 0.dp) {
-        listOf(SettingsPage.Accounts, SettingsPage.Sources, SettingsPage.Management, SettingsPage.About)
+        settingsSections.drop(4)
             .forEachIndexed { index, entry ->
                 if (index > 0) HorizontalDivider(color = LocalContentColor.current.copy(alpha = .12f))
                 val detail = when (entry) {
@@ -489,10 +509,35 @@ internal fun ManagementSettings(
 }
 
 @Composable
-internal fun SmartDownloadControls(p:Map<String,String>,status:dev.aura.music.offline.SmartDownloadStatus,
+internal fun DownloadSettings(
+    prefs: Map<String, String>,
+    status: SmartDownloadStatus,
+    set: (String, String) -> Unit,
+    setAll: (Map<String, String>) -> Unit,
+    clearAutomatic: () -> Unit,
+    storageActions: @Composable ColumnScope.() -> Unit = {},
+) {
+    SettingsPanel {
+        SettingToggle("Download on Wi-Fi only", prefs["wifiOnly"] != "false") { set("wifiOnly", it.toString()) }
+        SettingToggle("Offline-only library", prefs["offlineOnly"] == "true") { set("offlineOnly", it.toString()) }
+        AudioQualityChoice(AudioQualitySetting.Download, prefs, set)
+        DownloadCount(prefs, set)
+    }
+    SettingsPanel { SmartDownloadControls(prefs, status, setAll, clearAutomatic) }
+    SettingsPanel {
+        Text("Storage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        StreamingCacheChoice(prefs, set)
+        storageActions()
+    }
+}
+
+@Composable
+internal fun SmartDownloadControls(p:Map<String,String>,status:SmartDownloadStatus,
     onChange:(Map<String,String>)->Unit,onClear:()->Unit) {
-    SettingToggle("Smart downloads",p["smartDownloads"]=="true") {onChange(mapOf("smartDownloads" to it.toString()))}
-    Text("Save songs you play often using your download settings.", fontSize = 14.sp, color = Muted)
+    SettingToggle("Smart downloads", p["smartDownloads"] == "true",
+        summary = "Save songs you play often using your download settings.") {
+        onChange(mapOf("smartDownloads" to it.toString()))
+    }
     if (p["smartDownloads"] == "true") {
         var count by remember(p["smartDownloadPlays"]) {mutableFloatStateOf((p["smartDownloadPlays"]?.toIntOrNull() ?: 3).coerceIn(1,10).toFloat())}
         Text("Download after ${count.toInt()} ${if(count.toInt()==1)"listen" else "listens"}")
@@ -529,11 +574,14 @@ private fun SettingChoice(label: String, options: List<String>, selected: String
 }
 
 @Composable
-internal fun DownloadOptions(p: Map<String, String>, set: (String, String) -> Unit) {
-    AudioQualityChoice(AudioQualitySetting.Download, p, set)
+private fun DownloadCount(p: Map<String, String>, set: (String, String) -> Unit) {
     SettingChoice("Concurrent downloads", listOf("1", "2", "3", "4"), p["concurrentDownloads"] ?: "2") {
         set("concurrentDownloads", it)
     }
+}
+
+@Composable
+private fun StreamingCacheChoice(p: Map<String, String>, set: (String, String) -> Unit) {
     SettingChoice("Streaming cache", listOf("100", "256", "512", "1024", "2048"), p["cacheLimit"] ?: "256",
         { "$it MB" }) { set("cacheLimit", it) }
 }
@@ -547,23 +595,27 @@ private fun AudioQualityChoice(setting: AudioQualitySetting, preferences: Map<St
 }
 
 @Composable
-internal fun PlaybackSettings(p: Map<String, String>, set: (String, String) -> Unit) = SettingsPanel {
-    SettingToggle("Data Saver", dataSaverEnabled(p),
-        summary = "Use less data for new audio streams. Open videos only when you choose Video.") {
-        set(DATA_SAVER, it.toString())
+internal fun PlaybackSettings(p: Map<String, String>, set: (String, String) -> Unit) {
+    SettingsPanel {
+        Text("Streaming", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        SettingToggle("Data Saver", dataSaverEnabled(p),
+            summary = "Use less data for new audio streams. Open videos only when you choose Video.") {
+            set(DATA_SAVER, it.toString())
+        }
+        AudioQualityChoice(AudioQualitySetting.Wifi, p, set)
+        AudioQualityChoice(AudioQualitySetting.Mobile, p, set)
     }
-    HorizontalDivider()
-    SettingToggle("Infinite playback", p["infinitePlayback"] == "true") {
-        set("infinitePlayback", it.toString())
+    SettingsPanel {
+        Text("Between songs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        SettingToggle("Infinite playback", p["infinitePlayback"] == "true",
+            summary = "Continue with related tracks when the queue ends.") {
+            set("infinitePlayback", it.toString())
+        }
+        SettingChoice("Crossfade", crossfadeChoices.map(Int::toString), crossfadeSeconds(p).toString(),
+            { if (it == "0") "Off" else "$it s" }) { set(CROSSFADE_SECONDS, it) }
+        Text("Album tracks stay gapless unless you edit the transition in a playlist.",
+            style = MaterialTheme.typography.bodyMedium, color = Muted)
     }
-    Text("Continue with related tracks when the queue ends.", color = Muted)
-    HorizontalDivider()
-    AudioQualityChoice(AudioQualitySetting.Wifi, p, set)
-    AudioQualityChoice(AudioQualitySetting.Mobile, p, set)
-    HorizontalDivider()
-    SettingChoice("Crossfade", crossfadeChoices.map(Int::toString), crossfadeSeconds(p).toString(),
-        { if (it == "0") "Off" else "$it s" }) { set(CROSSFADE_SECONDS, it) }
-    Text("Album tracks stay gapless unless you edit the transition in a playlist.", color = Muted)
 }
 
 @Composable
@@ -582,7 +634,7 @@ internal fun LyricsSettings(p: Map<String, String>, set: (String, String) -> Uni
 internal fun SourcesSettings(onLocal: () -> Unit, onSource: () -> Unit, open: (SettingsPage) -> Unit) = SettingsPanel {
     TextButton(onClick = onLocal) { Text("Open local music") }
     TextButton(onClick = onSource) { Text("Add Audius or HTTPS audio") }
-    SettingsLink(SettingsPage.Backup, null, open)
+    if (!LocalSettingsSplit.current) SettingsLink(SettingsPage.Backup, null, open)
 }
 
 @Composable

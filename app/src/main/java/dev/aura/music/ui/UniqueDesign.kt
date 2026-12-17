@@ -49,6 +49,7 @@ internal fun dockLayoutPreference(style: InterfaceStyle): String = when (style) 
 }
 
 internal const val DOCK_STYLE = "dockStyle"
+internal const val PILL_PLAYER = "pillMiniPlayer"
 
 internal enum class DockStyle {
     Theme, Rounded, Standard;
@@ -70,6 +71,7 @@ internal fun fixedDockLayout(prefs: Map<String, String>): DockLayout? =
     DockLayout.entries.firstOrNull { it.name == prefs[DOCK_LAYOUT_OVERRIDE] }
 
 internal fun effectiveDockLayout(prefs: Map<String, String>, landscape: Boolean = false): DockLayout {
+    if (prefs[PILL_PLAYER] == "true") return DockLayout.Split
     fixedDockLayout(prefs)?.let { return it }
     // Auto preserves each existing portrait choice and the original single landscape dock.
     if (landscape) return DockLayout.Unified

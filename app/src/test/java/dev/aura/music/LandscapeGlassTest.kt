@@ -66,6 +66,12 @@ class LandscapeGlassTest {
         for (style in DockStyle.entries) for (layout in DockLayout.entries) {
             val saved = original + mapOf(DOCK_STYLE to style.name, DOCK_LAYOUT_OVERRIDE to layout.name)
             val restored = roundTrip(portableLibrarySettings(saved))
+            val pill = roundTrip(saved + (PILL_PLAYER to "true"))
+            assertEquals(style, DockStyle.from(pill))
+            for (wide in listOf(true, false)) {
+                assertEquals(DockLayout.Split, effectiveDockLayout(pill, wide))
+                assertEquals(layout, effectiveDockLayout(pill + (PILL_PLAYER to "false"), wide))
+            }
             assertEquals(saved, restored)
             assertEquals(style, DockStyle.from(restored))
             assertEquals(layout, effectiveDockLayout(restored))
@@ -124,6 +130,13 @@ class LandscapeGlassTest {
             }
         }
         assertEquals(4, LandscapeShelves(956.dp, 1f).columns)
+        for (width in listOf(800, 882, 956)) {
+            val library = LandscapeShelves(width.dp, 1f, 104.dp)
+            assertEquals(5, library.columns)
+            assertEquals(12.dp, library.endGutter)
+            assertTrue(library.cover >= 104.dp)
+        }
+        assertTrue(LandscapeShelves(740.dp, 1.5f, 124.dp).columns < 5)
     }
 
     @Test fun tabletModeUsesCurrentWindowIncludingSplitScreen() {

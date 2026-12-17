@@ -31,15 +31,25 @@ internal fun OfflineBackupScreen(vm:MainViewModel,onBack:()->Unit,onMenu:(Track)
         PlaylistToolbar(onBack, reveal)
     }) { scroll, query ->
         val shown = rememberPlaylistMatches(songs, query, Track::playlistSearchText)
+        val wide = widePlaylist()
         LazyColumn(Modifier.fillMaxSize(), state = scroll,
-            contentPadding = PaddingValues(start = pageInset(), end = pageInset(), bottom = 24.dp + LocalDockClearance.current),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            contentPadding = PaddingValues(start = pageInset(), end = pageInset(), top = LocalPlaylistTopInset.current, bottom = 24.dp + LocalDockClearance.current),
+            verticalArrangement = Arrangement.spacedBy(if (wide) 2.dp else 12.dp)) {
             if (query.isBlank()) item {
-                EntityHero("Offline Backup","${songs.size} offline songs",songs.firstOrNull()?.artwork)
-                CollectionActions(songs.isNotEmpty(),
-                    onPlay={songs.firstOrNull()?.let{vm.play(it,songs)}},
-                    onShuffle={val order=songs.shuffled();order.firstOrNull()?.let{vm.play(it,order)}})
-
+                val play: () -> Unit = { songs.firstOrNull()?.let { vm.play(it, songs) } }
+                val shuffle: () -> Unit = { val order = songs.shuffled(); order.firstOrNull()?.let { vm.play(it, order) } }
+                val title = "Offline Backup"
+                val subtitle = "${songs.size} offline songs"
+                val artwork = songs.firstOrNull()?.artwork
+                if (wide) WideCollectionHeading(title, subtitle, artwork) {
+                    if (songs.isNotEmpty()) {
+                        BrowseAction(Icons.Rounded.PlayArrow, "Play", play, primary = true)
+                        BrowseAction(Icons.Rounded.Shuffle, "Shuffle", shuffle)
+                    }
+                } else {
+                    EntityHero(title, subtitle, artwork)
+                    CollectionActions(songs.isNotEmpty(), play, shuffle)
+                }
             }
             if (query.isNotBlank() && shown.isEmpty()) {
                 item { Empty("No songs match", "Try another title, artist or album.") }

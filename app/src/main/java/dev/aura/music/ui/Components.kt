@@ -302,15 +302,16 @@ internal fun SongRowContent(
     val classicList = number != null && LocalClassicInterface.current && !LocalSimpleInterface.current
     val emberList = number != null && LocalEmberInterface.current
     val pulseList = number != null && LocalPulseInterface.current && !LocalSimpleInterface.current
+    val compactRow = compactSearch || LocalPlaylistTopInset.current > 0.dp || LocalInlinePlaylistHeader.current
     val verticalInset = when {
-        compactSearch -> 2.dp
+        compactRow -> 2.dp
         LocalSimpleInterface.current -> 10.dp
         spotify -> 3.dp
         editorial -> 4.dp
         else -> 8.dp
     }
     val coverSize = when {
-        compactSearch -> 42.dp
+        compactRow -> 42.dp
         spotify -> 44.dp
         classicList -> 40.dp
         pulseList -> 54.dp

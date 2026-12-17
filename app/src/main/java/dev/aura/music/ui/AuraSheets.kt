@@ -29,6 +29,7 @@ internal fun AuraBottomSheet(
     containerColor: Color = BottomSheetDefaults.ContainerColor,
     contentColor: Color = contentColorFor(containerColor),
     scrimColor: Color = BottomSheetDefaults.ScrimColor,
+    sheetMaxWidth: androidx.compose.ui.unit.Dp = BottomSheetDefaults.SheetMaxWidth,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
@@ -36,6 +37,7 @@ internal fun AuraBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = state,
+        sheetMaxWidth = sheetMaxWidth,
         shape = shape,
         containerColor = if (glass) Color.Transparent else containerColor,
         contentColor = contentColor,

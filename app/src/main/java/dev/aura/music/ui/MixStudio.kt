@@ -58,6 +58,17 @@ internal fun MixToggle(enabled: Boolean, toggle: () -> Unit) {
 internal fun MixLink(from: Track, to: Track, value: MixTransition, onClick: () -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     val label = if (from.id == to.id) "Repeat" else value.shortName()
+    if (widePlaylist()) {
+        TextButton(onClick, modifier = Modifier.widthIn(max = 172.dp).heightIn(min = 48.dp).semantics {
+            contentDescription = "Mix ${from.title} into ${to.title}, $label"
+        }, shape = mixShape(), colors = ButtonDefaults.textButtonColors(containerColor = accent.copy(.1f))) {
+            Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
+            SingleLineLabel("Mix · $label", Modifier.weight(1f, fill = false).padding(horizontal = 6.dp),
+                style = MaterialTheme.typography.labelMedium)
+            Icon(Icons.Rounded.ArrowDownward, null, Modifier.size(16.dp))
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         HorizontalDivider(Modifier.width(25.dp), color = accent.copy(.22f))
         TextButton(onClick, modifier = Modifier.heightIn(min = 48.dp).semantics {
@@ -72,6 +83,14 @@ internal fun MixLink(from: Track, to: Track, value: MixTransition, onClick: () -
         }
         HorizontalDivider(Modifier.weight(1f), color = accent.copy(.16f))
     }
+}
+
+@Composable
+private fun mixShape() = when {
+    LocalSpotifyStyle.current -> RoundedCornerShape(10.dp)
+    LocalPulseInterface.current -> RoundedCornerShape(24.dp, 10.dp, 24.dp, 10.dp)
+    LocalEmberInterface.current -> RoundedCornerShape(22.dp)
+    else -> RoundedCornerShape(16.dp)
 }
 
 @Composable
@@ -115,8 +134,17 @@ internal fun PairEditor(
     }
     val duration = value.durationMs(from.duration, to.duration)
     val dark = MaterialTheme.colorScheme.surface.luminance() < .4f
-    val cyan = if (dark) Color(0xFF64D5FB) else Color(0xFF006689)
-    val pink = if (dark) Color(0xFFF8A1DF) else Color(0xFFA00066)
+    val wide = widePlaylist()
+    val (outgoing, incoming) = when {
+        !wide -> Color(0xFF64D5FB) to Color(0xFFF8A1DF)
+        LocalSpotifyStyle.current -> Color(0xFF57E69C) to Color(0xFFE2F5DE)
+        LocalPulseInterface.current -> PulseCitron to PulsePeriwinkle
+        LocalEmberInterface.current -> Color(0xFFFFB460) to Color(0xFFFF8394)
+        else -> Color(0xFF64D5FB) to Color(0xFFF8A1DF)
+    }
+    val timelineHeight = if (wide)
+        (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 260.dp).coerceIn(96.dp, 196.dp)
+        else 166.dp
     val same = from.id == to.id
     val canPreview = !checking && !paused && !same && from.duration > 0L
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp)) {
@@ -126,18 +154,17 @@ internal fun PairEditor(
             IconButton({ save(null) }) { Icon(Icons.Rounded.Restore, "Reset to playlist default") }
             TextButton({ save(value) }, enabled = !same && !checking) { Text("Save", fontWeight = FontWeight.Bold) }
         }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            DeckTrack(from, cyan)
-            Box(Modifier.fillMaxWidth().height(166.dp).clip(RoundedCornerShape(16.dp))
+        val decks: @Composable () -> Unit = {
+            DeckTrack(from, if (dark) outgoing else lerp(outgoing, Color.Black, .48f))
+            Box(Modifier.fillMaxWidth().height(timelineHeight).clip(if (wide) mixShape() else RoundedCornerShape(16.dp))
                 .background(Color(0xFF19191E)), contentAlignment = Alignment.Center) {
-                MixTimeline(value, duration, peaks, progress)
+                MixTimeline(value, duration, peaks, progress, outgoing, incoming)
                 FilledIconButton({ preview(value) }, enabled = canPreview, colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color.White, contentColor = Color.Black, disabledContainerColor = Color.DarkGray)) {
                     Icon(if (playing) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, if (playing) "Stop preview" else "Preview transition")
                 }
             }
-            DeckTrack(to, pink)
+            DeckTrack(to, if (dark) incoming else lerp(incoming, Color.Black, .48f))
             val message = when {
                 same -> "Repeated recordings play without a crossfade."
                 paused -> "Mix is paused by your power settings."
@@ -145,6 +172,8 @@ internal fun PairEditor(
                 else -> null
             }
             if (message != null) Text(message, color = Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        val adjustments: @Composable () -> Unit = {
             if (!same) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(CircleShape).clickable(enabled = !checking) { toggle("Timing") }
@@ -249,6 +278,20 @@ internal fun PairEditor(
                     })
             }
         }
+        if (wide && !same) {
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Column(Modifier.weight(.95f).verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) { decks() }
+                Column(Modifier.weight(1.05f).verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) { adjustments() }
+            }
+        } else {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                decks()
+                adjustments()
+            }
+        }
     }
 }
 
@@ -270,7 +313,7 @@ private fun MixSlider(label: String, value: Int, min: Int, max: Int, change: (In
 }
 
 @Composable
-private fun MixTimeline(value: MixTransition, duration: Long, peaks: Pair<FloatArray?, FloatArray?>?, progress: Float?) {
+private fun MixTimeline(value: MixTransition, duration: Long, peaks: Pair<FloatArray?, FloatArray?>?, progress: Float?, outgoingColour: Color, incomingColour: Color) {
     Canvas(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 10.dp)) {
         val w = size.width
         val h = size.height
@@ -289,7 +332,7 @@ private fun MixTimeline(value: MixTransition, duration: Long, peaks: Pair<FloatA
         }
         for (incoming in listOf(false, true)) {
             val y = h * (if (incoming) .76f else .24f)
-            val tone = if (incoming) Color(0xFFF8A1DF) else Color(0xFF64D5FB)
+            val tone = if (incoming) incomingColour else outgoingColour
             val samples = if (incoming) peaks?.second else peaks?.first
             fun gain(x: Float): Float {
                 val blend = value.blend((x - left) / span)

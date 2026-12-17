@@ -43,7 +43,7 @@ import kotlinx.coroutines.*
 @Composable
 internal fun searchColumns(): Int {
     val width = LocalConfiguration.current.screenWidthDp
-    return if (LocalTabletBrowse.current && width >= 760 * LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
+    return if ((LocalTabletBrowse.current || LocalLandscapeBrowse.current) && width >= 760 * LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
 }
 
 // Keep section headings full width, and preserve the original result order and entrance slots.
@@ -537,8 +537,10 @@ private fun CollectionContents(
     CollectionViewport(state, topPadding = if (showBack) 20.dp else 0.dp) {
         item {
             if (showBack) Action(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
-            EntityHero(item.title, item.subtitle, item.artwork)
-            if (item.kind == "Playlists") {
+            val songs = collectionSongs
+            val play = { vm.playQueue(songs, 0) }
+            val shuffle = { vm.playQueue(songs.shuffled(), 0) }
+            val save: @Composable () -> Unit = {
                 val library by vm.playlists.collectAsStateWithLifecycle()
                 val isSaved = library.any { it.id == cataloguePlaylistId(item.id) }
                 TextButton(onClick = { vm.saveCollection(page) }, enabled = !page.loading && page.error == null && !isSaved) {
@@ -546,13 +548,28 @@ private fun CollectionContents(
                     Text(if (isSaved) "Saved to Library" else "Save to Library")
                 }
             }
-            val songs = collectionSongs
-            CollectionActions(songs.isNotEmpty(), onPlay = { vm.playQueue(songs, 0) },
-                onShuffle = { vm.playQueue(songs.shuffled(), 0) },
-                onPreview = if (item.kind == "Playlists" && songs.isNotEmpty()) ({ showMix = true }) else null) {
+            val download: @Composable () -> Unit = {
                 val downloads by vm.downloads.collectAsStateWithLifecycle()
                 val missing = remember(songs, downloads) { missingDownloads(songs, downloads) }
                 if (missing.isNotEmpty()) Action(Icons.Rounded.Download, "Download all") { vm.downloadAll(missing) }
+            }
+            if (widePlaylist()) {
+                WideCollectionHeading(item.title, item.subtitle, item.artwork) {
+                    if (songs.isNotEmpty()) {
+                        BrowseAction(Icons.Rounded.PlayArrow, "Play", play, primary = true)
+                        BrowseAction(Icons.Rounded.Shuffle, "Shuffle", shuffle)
+                        if (item.kind == "Playlists") BrowseAction(Icons.Rounded.GraphicEq, "Playlist sampler", { showMix = true })
+                        download()
+                    }
+                    if (item.kind == "Playlists") save()
+                }
+            } else {
+                EntityHero(item.title, item.subtitle, item.artwork)
+                if (item.kind == "Playlists") save()
+                CollectionActions(songs.isNotEmpty(), onPlay = play, onShuffle = shuffle,
+                    onPreview = if (item.kind == "Playlists" && songs.isNotEmpty()) ({ showMix = true }) else null) {
+                    download()
+                }
             }
         }
         if (page.loading) item { Loading() }
@@ -614,9 +631,10 @@ internal fun PlaylistScreen(
     val playbackIndices = remember(playable) { playable.mapIndexed { index, (id, _) -> id to index }.toMap() }
     val entryIndices = remember(entries) { entries.mapIndexed { index, row -> row.id to index }.toMap() }
     val offline by vm.downloads.collectAsStateWithLifecycle()
-    PlaylistSearchViewport(state, toolbar = { reveal ->
+    val wide = widePlaylist()
+    PlaylistSearchViewport(state, inlineHeader = true, toolbar = { reveal ->
         PlaylistToolbar(onBack, reveal) {
-            if (!spotify) Action(Icons.Rounded.Add, "Add songs to playlist") { searchSongs = true }
+            if (!spotify || wide) Action(Icons.Rounded.Add, "Add songs to playlist") { searchSongs = true }
             Box {
                 BrowseAction(Icons.Rounded.MoreVert, "Manage playlist", { playlistMenu = true })
                 AuraPopup(playlistMenu, onDismissRequest = { playlistMenu = false }) {
@@ -625,7 +643,7 @@ internal fun PlaylistScreen(
                     if (songs.isNotEmpty()) AuraMenuItem(text = { Text("Playlist sampler") },
                         onClick = { playlistMenu = false; showMix = true })
                     val missing = remember(songs, offline) { missingDownloads(songs, offline) }
-                    if (!spotify && missing.isNotEmpty()) AuraMenuItem(text = { Text("Download playlist") },
+                    if ((!spotify || wide) && missing.isNotEmpty()) AuraMenuItem(text = { Text("Download playlist") },
                         onClick = { playlistMenu = false; vm.downloadAll(missing) })
                     tools { playlistMenu = false }
                     AuraMenuItem(text = { Text("Rename playlist") },
@@ -644,16 +662,17 @@ internal fun PlaylistScreen(
         }
         CollectionViewport(scroll, topPadding = 0.dp) {
             if (query.isBlank()) item(key = "playlist-header") {
-                EntityHero(
-                    p.title,
-                    if (songs.size != entries.size) "${songs.size} of ${entries.size} playable"
+                val play = { vm.playPlaylist(p.id, playable, 0) }
+                val shuffle = { vm.playPlaylist(p.id, playable.shuffled(), 0) }
+                val subtitle = if (songs.size != entries.size) "${songs.size} of ${entries.size} playable"
                     else if (spotify && songs.isNotEmpty() && songs.all { it.duration > 0 }) {
                         val minutes = songs.sumOf { it.duration } / 60_000
                         val total = if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
                         "${songs.size} songs · $total"
-                    } else "${songs.size} songs",
-                    p.artwork ?: songs.firstOrNull()?.artwork,
-                )
+                    } else "${songs.size} songs"
+                val artwork = p.artwork ?: songs.firstOrNull()?.artwork
+                if (wide) WidePlaylistHeader(p.title, subtitle, artwork, songs.size, controls, play, shuffle)
+                else EntityHero(p.title, subtitle, artwork)
                 if (p.description.isNotBlank())
                     Text(p.description, color = MaterialTheme.colorScheme.onSurface.copy(.8f))
                 p.attribution?.let {
@@ -671,15 +690,13 @@ internal fun PlaylistScreen(
                         Text("Open original ↗")
                     }
                 }
-                val play = { vm.playPlaylist(p.id, playable, 0) }
-                val shuffle = { vm.playPlaylist(p.id, playable.shuffled(), 0) }
-                if (spotify) {
+                if (!wide && spotify) {
                     val missing = remember(songs, offline) { missingDownloads(songs, offline) }
                     SpotifyPlaylistActions(songs.isNotEmpty(), controls.mix, controls.paused,
                         play, shuffle, { searchSongs = true }, controls.toggle, controls.defaults,
                         download = if (missing.isEmpty()) null else ({ vm.downloadAll(missing) }),
                         canMix = playable.size > 1, flow = controls.flow)
-                } else {
+                } else if (!wide) {
                     CollectionActions(songs.isNotEmpty(), play, shuffle)
                     if (playable.size > 1) controls.Header()
                 }
@@ -730,12 +747,13 @@ internal fun PlaylistScreen(
                 val placement = if (LocalInterfaceMotion.current) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                     else Modifier
                 Column(placement) {
-                    if (track != null) CompositionLocalProvider(LocalPlaylistPosition provides (index + 1)) {
-                        TrackRow(track, vm, { onMenu(it, entry) }, onPlay = {
-                            vm.playPlaylist(p.id, playable, playbackIndices.getValue(entry.id))
-                        }, entranceKey = entry.id)
+                    if (track != null) PlaylistTrackLine(controls, playable, playbackIndices.getValue(entry.id), query.isBlank()) {
+                        CompositionLocalProvider(LocalPlaylistPosition provides (index + 1)) {
+                            TrackRow(track, vm, { onMenu(it, entry) }, onPlay = {
+                                vm.playPlaylist(p.id, playable, playbackIndices.getValue(entry.id))
+                            }, entranceKey = entry.id)
+                        }
                     }
-                    if (track != null && query.isBlank()) controls.Link(playable, playbackIndices.getValue(entry.id))
                     if (track == null) {
                         var menuOpen by remember { mutableStateOf(false) }
                         SongRowContent(
@@ -799,5 +817,5 @@ internal fun CollectionViewport(
     content: LazyListScope.() -> Unit,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize(), state = state,
-        contentPadding = PaddingValues(start = pageInset(), end = pageInset(), top = topPadding, bottom = 36.dp+LocalDockClearance.current), content = content)
+        contentPadding = PaddingValues(start = pageInset(), end = pageInset(), top = maxOf(topPadding, LocalPlaylistTopInset.current), bottom = 36.dp+LocalDockClearance.current), content = content)
 }

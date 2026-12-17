@@ -27,7 +27,10 @@ import kotlinx.coroutines.*
 
 @Composable
 internal fun FlowButton(open: () -> Unit) {
-    AssistChip(open, { Text("Aura Flow") }, shape = CircleShape,
+    val compact = LocalInlinePlaylistHeader.current
+    AssistChip(open, { Text(if (compact) "Flow" else "Aura Flow") },
+        modifier = if (compact) Modifier.semantics { contentDescription = "Aura Flow" } else Modifier,
+        shape = CircleShape,
         leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(17.dp)) })
 }
 
