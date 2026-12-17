@@ -465,14 +465,16 @@ internal fun SettingSection(title: String) {
 }
 
 @Composable
-internal fun SettingToggle(title: String, checked: Boolean, summary: String? = null, onChange: (Boolean) -> Unit) {
+internal fun SettingToggle(
+    title: String, checked: Boolean, summary: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit,
+) {
     val appearance = LocalSettingsAppearance.current
     val scheme = MaterialTheme.colorScheme
     val accent = if (appearance == InterfaceStyle.Classic) homeActionInk() else scheme.primary
     val onAccent = if (appearance == InterfaceStyle.Classic) Color.White else scheme.onPrimary
     Row(
         Modifier.fillMaxWidth().scrollEntrance(title).heightIn(min = 52.dp).pulseSectionButton().clip(RoundedCornerShape(13.dp))
-            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -480,7 +482,7 @@ internal fun SettingToggle(title: String, checked: Boolean, summary: String? = n
             Text(title, style = MaterialTheme.typography.titleMedium)
             summary?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
         }
-        Switch(checked, onCheckedChange = null, colors = SwitchDefaults.colors(
+        Switch(checked, onCheckedChange = null, enabled = enabled, colors = SwitchDefaults.colors(
             checkedTrackColor = accent, checkedThumbColor = onAccent,
             uncheckedBorderColor = scheme.outline,
         ), thumbContent = if (appearance == InterfaceStyle.Pulse || appearance == InterfaceStyle.Ember) {

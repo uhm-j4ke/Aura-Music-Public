@@ -60,12 +60,13 @@ internal fun FloatingPlaybackDock(
                     controlsStyle = controlsStyle, layout = layout, onPrevious = previous, showNavigation = false, rounded = rounded, pill = pill)
             },
             navigationSurface = {
-                if (rounded || pill) Box(Modifier.fillMaxSize().uniqueDockGlass(look.foreground, navigationHeight / 2))
+                if (pill) Box(Modifier.fillMaxSize().pillGlass(look.foreground, navigationHeight))
+                else if (rounded) Box(Modifier.fillMaxSize().uniqueDockGlass(look.foreground, navigationHeight / 2))
                 else DockGlass(look, track.artwork, motion) {}
             },
             navigation = { navigate ->
                 CompositionLocalProvider(LocalContentColor provides look.foreground, LocalSpotifyStyle provides false) {
-                    DockNavigation(selected, navigationMotion, navigate, Modifier.fillMaxWidth(), rounded)
+                    DockNavigation(selected, navigationMotion, navigate, Modifier.fillMaxWidth(), rounded, pill)
                 }
             },
         )
@@ -83,7 +84,7 @@ internal fun FloatingPlaybackDock(
         }
     }
     val tabs: @Composable (Modifier) -> Unit = { frame ->
-        if (showNavigation) DockNavigation(selected, navigationMotion, onNavigate, frame, rounded)
+        if (showNavigation) DockNavigation(selected, navigationMotion, onNavigate, frame, rounded, pill)
         else Spacer(frame.height(navigationHeight))
     }
     val ink = look.foreground
@@ -94,13 +95,15 @@ internal fun FloatingPlaybackDock(
             if (layout == DockLayout.Split) {
                 Column(full, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (track != null) {
-                        if (pill) UniqueDockSurface(ink, playerSurface = true, radius = 48.dp) { player(full) }
+                        if (pill) PillPlayer(track, position, duration, playbackRequested, artworkModifier,
+                            onOpen, onToggle, onNext, onPrevious, full)
                         else if (themedPlayer) UniqueDockSurface(ink, playerSurface = true) { player(full) }
                         else DockGlass(look, track.artwork, motion, playerSurface = true) { player(full) }
                     }
                     when {
                         !showNavigation -> tabs(full)
-                        rounded || pill -> Box(full.uniqueDockGlass(ink, navigationHeight / 2)) { tabs(full) }
+                        pill -> Box(full.pillGlass(ink, navigationHeight)) { tabs(full) }
+                        rounded -> Box(full.uniqueDockGlass(ink, navigationHeight / 2)) { tabs(full) }
                         else -> DockGlass(look, track?.artwork, motion) { tabs(full) }
                     }
                 }
@@ -238,7 +241,7 @@ private fun ClassicMiniControl(icon: ImageVector, label: String, onClick: () -> 
 }
 
 @Composable
-internal fun DockNavigation(selected:String,motion:Boolean,onNavigate:(String)->Unit,modifier:Modifier,rounded:Boolean) {
+internal fun DockNavigation(selected:String,motion:Boolean,onNavigate:(String)->Unit,modifier:Modifier,rounded:Boolean,pill:Boolean = false) {
     val frame = modifier.height(66.dp)
     if (rounded) {
         UniqueNavigation(selected, onNavigate, modifier, motion)
@@ -265,7 +268,7 @@ internal fun DockNavigation(selected:String,motion:Boolean,onNavigate:(String)->
     DockNavigationBar(
         selected, motion, onNavigate, frame.padding(horizontal = 12.dp, vertical = 8.dp),
         indicatorColor = indicator,
-        indicatorRadius = 16.dp,
+        indicatorRadius = if (pill) 25.dp else 16.dp,
         tabColors = PulseDockColors.takeIf { LocalPulseInterface.current && dock.button == null },
         selectedIconScale = 1.08f,
     ) { name, highlighted, motionModifier ->

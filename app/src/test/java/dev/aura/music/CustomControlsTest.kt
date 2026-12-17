@@ -3,6 +3,10 @@ package dev.aura.music
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -51,6 +55,79 @@ class CustomControlsTest {
 
     private suspend fun tap(label: String) = touch(control(label).boundsInRoot.center)
 
+    @Test fun pillButtonsAndSwipeKeepPlayerClosed() {
+        view = ComposeView(paparazzi.context)
+        val song = Track("pill", "Radio", "Aura", duration = 200000L)
+        var skips = 0
+        var previous = 0
+        var opens = 0
+        var playing by mutableStateOf(false)
+        var checked = false
+        view.setContent {
+            root = LocalView.current as RootForTest
+            val fill = Color(0xFF21312B)
+            val look = appInterfaceLook(InterfaceStyle.Classic, null, false, false).withBackground(fill)
+            MaterialTheme {
+                CompositionLocalProvider(LocalDockColours provides DockColours(fill), LocalInterfaceMotion provides false,
+                    LocalArtworkPreview provides { _, frame ->
+                        Box(frame.background(Brush.linearGradient(listOf(Color(0xFFEAE2CD), Color(0xFF799697), Color(0xFFAA7247)))))
+                    }) {
+                    Box(Modifier.fillMaxSize().background(Color(0xFF0A1517))) {
+                        FloatingPlaybackDock(song, playing, 24000L, song.duration, "Home", look, false,
+                            {}, { opens++ }, { playing = !playing }, { skips++ }, Modifier.align(Alignment.BottomCenter),
+                            onPrevious = { previous++ }, layout = DockLayout.Split, pill = true)
+                    }
+                }
+            }
+            LaunchedEffect(Unit) {
+                delay(400)
+                fun hitBox(label: String) = generateSequence(control(label)) { it.parent }
+                    .first { SemanticsActions.OnClick in it.config }.boundsInRoot
+                val play = hitBox("Play")
+                val skip = hitBox("Next track")
+                assertEquals(play.height, play.width, 1f)
+                assertTrue(play.right <= skip.left + 1f)
+                assertTrue(play.width >= 48 * view.resources.displayMetrics.density)
+                assertEquals(.12f, control("Playback position").config[SemanticsProperties.ProgressBarRangeInfo].current, .001f)
+                tap("Play")
+                assertTrue(playing)
+                tap("Pause")
+                assertFalse(playing)
+                tap("Next track")
+                assertEquals(1, skips)
+                val start = Offset(view.width * .24f, play.center.y)
+                touch(start, Offset(view.width * .55f, play.center.y))
+                assertEquals(1, previous)
+                assertEquals(0, opens)
+                touch(start)
+                assertEquals(1, opens)
+                checked = true
+            }
+        }
+        paparazzi.gif(view, name = "pill-playback", start = 0, end = 2750, fps = 10)
+        assertTrue(checked)
+    }
+
+    @Test fun dockSettingsKeepAllOptionsWhenGlassChanges() {
+        for (pill in listOf(false, true)) {
+            val prefs = mapOf("interfaceStyle" to "Spotify", PILL_PLAYER to pill.toString(),
+                DOCK_COLOUR to "21312B", LIQUID_GLASS to pill.toString(), VIBRANT_DOCK_BLUR to "true")
+            paparazzi.snapshot("dock-settings-$pill") {
+                root = LocalView.current as RootForTest
+                Box(Modifier.fillMaxSize().drawWithContent {
+                    drawContent()
+                    for (label in listOf("Layout", "Navigation icons", "Phone portrait", "Landscape and tablets", "Vibrant dock blur")) {
+                        assertTrue(label, control(label).boundsInRoot.width > 0f)
+                    }
+                }) {
+                    SettingsWindow(SettingsPage.Dock, null, false, false, {}, appStyle = InterfaceStyle.Spotify) {
+                        AppearanceSettings(it, prefs, Track("pill", "Radio", "Aura"), {}, {})
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun changingDockLayoutLeavesThemeAndSavedChoiceIntact() {
         view = ComposeView(paparazzi.context)
         var checked = false
@@ -67,7 +144,7 @@ class CustomControlsTest {
                 delay(500)
                 for (choice in listOf("Unified", "Split", "Auto")) {
                     tap(choice)
-                    assertEquals(original + (DOCK_LAYOUT_OVERRIDE to choice), prefs)
+                    assertEquals(original + mapOf(DOCK_LAYOUT_OVERRIDE to choice, PILL_PLAYER to "false"), prefs)
                     assertEquals(if (choice == "Unified") DockLayout.Unified else DockLayout.Split, effectiveDockLayout(prefs))
                 }
                 checked = true

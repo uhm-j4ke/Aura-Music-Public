@@ -123,10 +123,10 @@ internal fun LandscapeDock(
             androidx.compose.ui.unit.lerp(closed.player, opened.player, fraction), closed.gap)
 
         val height = if (rounded) 64.dp else 66.dp
-        val corner = if (pill) height / 2 else if (rounded) 32.dp else 28.dp
+        val corner = if (rounded) 32.dp else 28.dp
         CompositionLocalProvider(LocalContentColor provides ink, LocalSpotifyStyle provides false) {
             val split = widths.gap > 0.dp
-            val group = if (split) Modifier else Modifier.uniqueDockGlass(ink, corner)
+            val group = if (split || pill) Modifier else Modifier.uniqueDockGlass(ink, corner)
             Row(Modifier.height(height).then(group)
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -134,12 +134,16 @@ internal fun LandscapeDock(
                         interaction++
                     }
                 }, verticalAlignment = Alignment.CenterVertically) {
-                val segment = if (split) Modifier.uniqueDockGlass(ink, corner) else Modifier
+                val segment = when {
+                    pill -> Modifier.pillGlass(ink, height)
+                    split -> Modifier.uniqueDockGlass(ink, corner)
+                    else -> Modifier
+                }
                 Box(Modifier.width(widths.navigation).then(segment)) {
                     when {
                         search != null || fraction > .01f ->
                             SearchNavigation(search ?: lastSearch, go, ink, fraction, closed.navigation, rounded)
-                        else -> DockNavigation(selected, motion, go, Modifier.fillMaxWidth(), rounded)
+                        else -> DockNavigation(selected, motion, go, Modifier.fillMaxWidth(), rounded, pill)
                     }
                 }
                 if (track != null) {
@@ -148,9 +152,13 @@ internal fun LandscapeDock(
                     val fullWidth = androidx.compose.ui.unit.lerp(
                         landscapeWidths(available, false, true, 1f, layout, tablet).player,
                         landscapeWidths(available, true, true, 1f, layout, tablet).player, fraction)
-                    Box(if (split) Modifier.uniqueDockGlass(ink, corner) else Modifier) {
+                    val expand = { compact = false; interaction += 1 }
+                    if (pill) {
+                        PillPlayer(track, position, duration, requested, artwork, open, toggle, next, previous,
+                            Modifier.width(widths.player), compact, expansion, fullWidth, expand)
+                    } else Box(if (split) Modifier.uniqueDockGlass(ink, corner) else Modifier) {
                         LandscapePlayer(track, position, duration, requested, compact, expansion, widths.player, fullWidth,
-                            ink, tint, artwork, { compact = false; interaction++ }, open, toggle, next, previous)
+                            ink, tint, artwork, expand, open, toggle, next, previous)
                     }
                 }
             }

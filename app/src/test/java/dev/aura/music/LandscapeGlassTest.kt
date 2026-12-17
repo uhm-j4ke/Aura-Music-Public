@@ -12,6 +12,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LandscapeGlassTest {
+    @Test fun pillAndLegacyLayoutsRoundTripWithoutOverwritingIcons() {
+        val old = mapOf(DOCK_LAYOUT_OVERRIDE to "Unified", DOCK_STYLE to "Rounded", "pulseDockLayout" to "Split")
+        val pill = old + dockChoiceSettings("Pill")
+        assertEquals("Pill", dockChoice(portableLibrarySettings(pill)))
+        assertEquals(pill, restoreDockChoice(pill))
+        assertEquals("Unified", dockChoice(pill + restoreDockChoice(old)))
+        assertTrue(restoreDockChoice(emptyMap()).isEmpty())
+        for (choice in listOf("Auto", "Unified", "Split")) {
+            val selection = portableLibrarySettings(pill + dockChoiceSettings(choice))
+            assertEquals(choice, dockChoice(selection))
+            assertEquals("Rounded", selection[DOCK_STYLE])
+            assertEquals("Split", selection["pulseDockLayout"])
+        }
+    }
+
     @Test fun globalLayoutSurvivesBackupAndAutoRecoversEachSavedChoice() {
         val saved = mapOf("dockLayout" to "Split", "pulseDockLayout" to "Unified",
             "spotifyDockLayout" to "Unified", "emberDockLayout" to "Split")

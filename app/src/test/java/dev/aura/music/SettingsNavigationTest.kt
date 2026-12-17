@@ -57,7 +57,7 @@ class SettingsNavigationTest {
                 screenWidth = minOf(w, h), screenHeight = maxOf(w, h), density = Density.MEDIUM,
                 orientation = if (landscape) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT,
                 softButtons = false))
-            for ((page, control) in listOf(SettingsPage.Dock to "Pill mini-player", SettingsPage.Motion to "Motion style")) {
+            for ((page, control) in listOf(SettingsPage.Dock to "Layout", SettingsPage.Motion to "Motion style")) {
                 var checked = false
                 paparazzi.snapshot("settings-${page.name}-$w-$h") {
                     val root = LocalView.current as RootForTest
@@ -142,13 +142,17 @@ class SettingsNavigationTest {
                 tap("Appearance")
                 tap("Dock")
                 assertEquals(listOf("Home", "Appearance", "Dock"), stack)
-                assertTrue(point("Motion").x < point("Pill mini-player").x)
-                tap("Pill mini-player")
+                assertTrue(point("Motion").x < point("Pill").x)
+                val iconsPosition = point("Navigation icons")
+                tap("Pill")
                 assertEquals(initial + (PILL_PLAYER to "true"), prefs)
                 assertEquals(DockLayout.Split, effectiveDockLayout(prefs, true))
                 assertEquals(DockLayout.Split, effectiveDockLayout(prefs))
                 assertEquals(DockStyle.Standard, DockStyle.from(prefs))
-                tap("Pill mini-player")
+                assertEquals(iconsPosition, point("Navigation icons"))
+                assertTrue(point("Vibrant dock blur").x > point("Dock").x)
+                tap("Unified")
+                assertEquals(iconsPosition, point("Navigation icons"))
                 assertEquals(DockLayout.Unified, effectiveDockLayout(prefs, true))
                 tap("Motion")
                 assertEquals(listOf("Home", "Appearance", "Motion"), stack)

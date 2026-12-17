@@ -121,8 +121,15 @@ class LandscapeDockTest {
                                     fun has(label: String) = find(root.semanticsOwner.unmergedRootSemanticsNode) {
                                         it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
                                     } != null
-                                    assertEquals(name, active && themed && !wide, has("Previous track"))
+                                    assertEquals(name, active && themed && !wide && !pill, has("Previous track"))
                                     assertEquals(name, active, has("Pause"))
+                                    if (active && pill) {
+                                        assertTrue(name, has("Next track"))
+                                        assertTrue(name, has("Playback position"))
+                                        assertFalse(name, find(root.semanticsOwner.unmergedRootSemanticsNode) {
+                                            it.config.getOrNull(SemanticsProperties.Text)?.any { label -> label.text == song.artist } == true
+                                        } != null)
+                                    }
                                     inspected = true
                                 }) {
                                     FloatingPlaybackDock(if (active) song else null, active, 59000L, song.duration, "Search",
@@ -142,7 +149,9 @@ class LandscapeDockTest {
     @Test fun splitDockCentresArtworkInLtr() = dockRoundTrip(false, DockLayout.Split)
     @Test fun splitDockCentresArtworkInRtl() = dockRoundTrip(true, DockLayout.Split)
 
-    private fun dockRoundTrip(rtl: Boolean, layout: DockLayout) {
+    @Test fun pillControlsAndCentredCover() = dockRoundTrip(false, DockLayout.Split, pill = true)
+
+    private fun dockRoundTrip(rtl: Boolean, layout: DockLayout, pill: Boolean = false) {
         var toggles = 0
         var opens = 0
         var progress = false
@@ -157,7 +166,7 @@ class LandscapeDockTest {
                     navigate = {}, open = { opens++ }, toggle = { toggles++ }, next = {}, previous = {},
                     modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { bounds = it.boundsInRoot() },
                     artwork = Modifier.onGloballyPositioned { cover = it.boundsInRoot() },
-                    minimise = true, countdown = true, search = null, progressVisible = { progress = it }, layout = layout)
+                    minimise = true, countdown = true, search = null, progressVisible = { progress = it }, layout = layout, pill = pill)
                 LaunchedEffect(Unit) {
                     delay(1500)
                     val expanded = control("Search").boundsInRoot.center.x
@@ -193,7 +202,7 @@ class LandscapeDockTest {
                 }
             }
         }
-        val suffix = (if (layout == DockLayout.Split) "-split" else "") + (if (rtl) "-rtl" else "")
+        val suffix = (if (pill) "-pill" else "") + (if (layout == DockLayout.Split) "-split" else "") + (if (rtl) "-rtl" else "")
         paparazzi.gif(view, name = "landscape-compact-reopen$suffix", start = 0, end = 15400, fps = 6)
         assertTrue("The complete timer and reopen sequence ran", checked)
     }

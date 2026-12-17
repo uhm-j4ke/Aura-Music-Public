@@ -1292,7 +1292,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 .filter(String::isNotBlank).distinct().joinToString("\n")
                         }
                     }
-                    graph.preferences.setAll(if (merge) backup.settings - LIBRARY_PIN_SETTING else backup.settings)
+                    val restored = dev.aura.music.ui.restoreDockChoice(backup.settings)
+                    graph.preferences.setAll(if (merge) restored - LIBRARY_PIN_SETTING else restored)
                     graph.preferences.migratePlayerAppearance()
                 } catch (_: Exception) {
                     notify("The library was restored. Settings could not be applied.")

@@ -70,8 +70,7 @@ internal fun AppearanceSettings(
                     motionStyle != MotionStyle.MatchAppearance -> motionStyle.label
                     else -> "Animations on"
                 }
-                SettingsLink(SettingsPage.Dock, if (prefs[PILL_PLAYER] == "true") "Pill mini-player"
-                    else "${DockStyle.from(prefs).name} · ${effectiveDockLayout(prefs).label}", open)
+                SettingsLink(SettingsPage.Dock, "${dockChoice(prefs)} · ${DockStyle.from(prefs).name}", open)
                 HorizontalDivider()
                 SettingsLink(SettingsPage.Motion, motionLabel, open)
             }
@@ -150,51 +149,7 @@ internal fun AppearanceSettings(
                 }
             }
         }
-        SettingsPage.Dock -> {
-            val pill = prefs[PILL_PLAYER] == "true"
-            val style = DockStyle.from(prefs)
-            SettingsPanel {
-                SettingToggle("Pill mini-player", pill, summary = if (pill)
-                    "Turn off to restore your saved dock layout and shape."
-                    else "Split the player and tabs into two rounded bars.") {
-                    set(mapOf(PILL_PLAYER to it.toString()))
-                }
-                DockStylePreview(interfaceStyle, prefs, style.rounded(interfaceStyle), pill)
-                Text(if (pill) "Dock icons" else "Dock style", style = MaterialTheme.typography.titleMedium)
-                ChoiceStrip(if (pill) "Dock icons" else "Dock style", DockStyle.entries.map { it.name }, style.name,
-                    { set(mapOf(DOCK_STYLE to it)) })
-                AppearanceDescription(when (style) {
-                    DockStyle.Theme -> if (pill) "Match icons to your app appearance." else "Match the dock to your app appearance."
-                    DockStyle.Rounded -> if (pill) "Use Pulse and Spotify icons." else "Use Pulse and Spotify tabs and icons."
-                    DockStyle.Standard -> if (pill) "Use Classic and Ember icons." else "Use Classic and Ember tabs and icons."
-                })
-            }
-            if (!pill) SettingsPanel {
-                Text("Dock layout", style = MaterialTheme.typography.titleMedium)
-                val fixed = fixedDockLayout(prefs)
-                ChoiceStrip("Dock layout", listOf("Auto") + DockLayout.entries.map { it.name },
-                    fixed?.name ?: "Auto", { set(mapOf(DOCK_LAYOUT_OVERRIDE to it)) })
-                AppearanceDescription(when (fixed) {
-                    null -> "Use saved layouts on phones and a unified dock in landscape and tablet mode."
-                    DockLayout.Unified -> "Keep the player and tabs together."
-                    DockLayout.Split -> "Separate the player and tabs."
-                })
-            }
-            SettingsPanel {
-                Text("Behaviour", style = MaterialTheme.typography.titleMedium)
-                AppearanceSwitch("Minimise in phone portrait", "Show the cover alone after 10 seconds of inactivity.",
-                    prefs["dockMinimised"] == "true") { set(mapOf("dockMinimised" to it.toString())) }
-                AppearanceSwitch("Minimise in landscape and tablet mode", "Shrink the player to its cover after 10 seconds and keep the dock centred.",
-                    prefs[LANDSCAPE_MINIMISE] != "false") { set(mapOf(LANDSCAPE_MINIMISE to it.toString())) }
-                if (liveDockBlurSupported() && prefs["effects"] != "Lite" && !glassEnabled(prefs, true)) {
-                    HorizontalDivider()
-                    AppearanceSwitch("Vibrant dock blur", "Bring out the colours in the live blur.",
-                        prefs[VIBRANT_DOCK_BLUR] == "true") {
-                        set(mapOf(VIBRANT_DOCK_BLUR to it.toString()))
-                    }
-                }
-            }
-        }
+        SettingsPage.Dock -> DockSettings(prefs, currentTrack, set)
         SettingsPage.Motion -> {
             SettingsPanel {
                 Text("Motion style", style = MaterialTheme.typography.titleMedium)
@@ -248,36 +203,13 @@ private fun AppearanceDescription(text: String) {
 }
 
 @Composable
-private fun DockStylePreview(style: InterfaceStyle, prefs: Map<String, String>, rounded: Boolean, pill: Boolean) {
-    var tab by remember { mutableStateOf("Search") }
-    val palette = DockColours(parseColour(prefs[DOCK_COLOUR]), parseColour(prefs[BUTTON_COLOUR]))
-    val look = appInterfaceLook(style, null, usesLightTheme(prefs), appBackground(prefs, style) == AppBackground.Black)
-        .withBackground(parseColour(prefs[BROWSE_COLOUR])).withBackground(palette.background)
-    val shape = if (pill) RoundedCornerShape(50) else RoundedCornerShape(if (rounded) 32.dp else 28.dp)
-    CompositionLocalProvider(
-        LocalDockColours provides palette, LocalContentColor provides look.foreground,
-        LocalClassicInterface provides (style == InterfaceStyle.Classic),
-        LocalEmberInterface provides (style == InterfaceStyle.Ember),
-        LocalPulseInterface provides (style == InterfaceStyle.Pulse),
-        LocalExpressiveInterface provides DockStyle.Theme.rounded(style), LocalSpotifyStyle provides false,
-    ) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.widthIn(max = 400.dp).fillMaxWidth().clip(shape).background(look.background)
-                .border(1.dp, look.foreground.copy(alpha = .14f), shape)) {
-                DockNavigation(tab, LocalInterfaceMotion.current, { tab = it }, Modifier.fillMaxWidth(), rounded)
-            }
-        }
-    }
-}
-
-@Composable
 private fun AppearanceSwitch(
     label: String,
     summary: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    SettingToggle(label, checked, summary, onChange)
+    SettingToggle(label, checked, summary, onChange = onChange)
 }
 
 @Composable
@@ -351,7 +283,7 @@ private fun InterfacePreview(style: InterfaceStyle, track: Track, prefs: Map<Str
                 dock = { modifier ->
                     FloatingPlaybackDock(track, true, 84_000L, 240_000L, "Home", look.withBackground(LocalDockColours.current.background), false, {}, {}, {}, {},
                         modifier, layout = effectiveDockLayout(prefs + ("interfaceStyle" to style.label)),
-                        rounded = DockStyle.from(prefs).rounded(style),
+                        rounded = DockStyle.from(prefs).rounded(style), pill = prefs[PILL_PLAYER] == "true",
                         controlsStyle = playerControlsStyle(prefs, false), navigationMotion = false)
                 },
                 backdrop = { AppBackgroundSurface(look, appBackground(prefs, style), track.artwork, false, solidBlack) },
