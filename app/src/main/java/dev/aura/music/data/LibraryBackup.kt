@@ -52,6 +52,7 @@ private val portableChoices = mapOf(
     dev.aura.music.ui.MOTION_STYLE to (dev.aura.music.ui.MotionStyle.entries.map { it.name }.toSet() + "Uniform"),
     "backdropVersion" to setOf("3"),
     "appearanceVersion" to setOf("2"),
+    dev.aura.music.ui.DOCK_STYLE to dev.aura.music.ui.DockStyle.entries.map { it.name }.toSet(),
     dev.aura.music.ui.DOCK_LAYOUT_OVERRIDE to setOf("Auto", "Unified", "Split"),
     "dockLayout" to setOf("Unified", "Split"),
     "uniqueDockLayout" to setOf("Unified", "Split"),

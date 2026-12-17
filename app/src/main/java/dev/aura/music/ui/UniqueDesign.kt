@@ -48,6 +48,22 @@ internal fun dockLayoutPreference(style: InterfaceStyle): String = when (style) 
     else -> "dockLayout"
 }
 
+internal const val DOCK_STYLE = "dockStyle"
+
+internal enum class DockStyle {
+    Theme, Rounded, Standard;
+
+    fun rounded(style: InterfaceStyle) = when (this) {
+        Theme -> style == InterfaceStyle.Pulse || style == InterfaceStyle.Spotify || style == InterfaceStyle.Unique
+        Rounded -> true
+        Standard -> false
+    }
+
+    companion object {
+        fun from(prefs: Map<String, String>) = entries.firstOrNull { it.name == prefs[DOCK_STYLE] } ?: Theme
+    }
+}
+
 internal const val DOCK_LAYOUT_OVERRIDE = "dockLayoutOverride"
 
 internal fun fixedDockLayout(prefs: Map<String, String>): DockLayout? =

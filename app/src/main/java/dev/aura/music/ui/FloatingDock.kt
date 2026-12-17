@@ -32,70 +32,88 @@ internal fun FloatingPlaybackDock(
     minimise:Boolean=false,countdownEnabled:Boolean=true,showNavigation:Boolean=true,
     onProgressVisible: ((Boolean) -> Unit)? = null,
     dockSearch: DockSearch? = null,
+    rounded: Boolean = LocalUniqueInterface.current,
 ) {
     if (LocalLandscapeBrowse.current) {
         LandscapeDock(track, playbackRequested, position, duration, selected, look, navigationMotion,
             onNavigate, onOpen, onToggle, onNext, onPrevious, modifier, artworkModifier,
-            minimise, countdownEnabled, dockSearch, onProgressVisible, layout)
+            minimise, countdownEnabled, dockSearch, onProgressVisible, layout, rounded)
         return
     }
     val config=LocalConfiguration.current
     val wide=config.screenWidthDp>config.screenHeightDp
+    val themedPlayer = LocalUniqueInterface.current
+    val spotify = LocalSpotifyStyle.current
+    val sideNavigation = !themedPlayer && wide && layout == DockLayout.Unified
+    val navigationHeight = if (rounded) 64.dp else 66.dp
     if (minimise && track != null) {
-        val unique = LocalUniqueInterface.current
-        val expressive = controlsStyle.expressiveButtons || LocalExpressiveInterface.current
         DockMinimisation(track, modifier, look.background, navigationMotion, countdownEnabled,
-            navigationHeight = if (unique) 64.dp else 66.dp,
-            sideNavigation = !unique && wide && layout == DockLayout.Unified,
+            navigationHeight = navigationHeight,
+            sideNavigation = sideNavigation,
             onNavigate = onNavigate, onOpen = onOpen, onToggle = onToggle, onPrevious = onPrevious, onNext = onNext,
             onProgressVisible = onProgressVisible,
             expanded = { cover, navigate, open, toggle, previous, next ->
                 FloatingPlaybackDock(track, playing, position, duration, selected, look, motion, navigate, open,
                     toggle, next, navigationMotion = navigationMotion, artworkModifier = artworkModifier.then(cover),
                     playbackRequested = playbackRequested,
-                    controlsStyle = controlsStyle, layout = layout, onPrevious = previous, showNavigation = false)
+                    controlsStyle = controlsStyle, layout = layout, onPrevious = previous, showNavigation = false, rounded = rounded)
             },
             navigationSurface = {
-                if (unique) Box(Modifier.fillMaxSize().uniqueDockGlass(look.foreground, 32.dp))
+                if (rounded) Box(Modifier.fillMaxSize().uniqueDockGlass(look.foreground, 32.dp))
                 else DockGlass(look, track.artwork, motion) {}
             },
             navigation = { navigate ->
                 CompositionLocalProvider(LocalContentColor provides look.foreground, LocalSpotifyStyle provides false) {
-                    if (unique) UniqueNavigation(selected, navigate, motion = navigationMotion)
-                    else DockNavigation(selected, navigationMotion, navigate, Modifier.fillMaxWidth(), expressive)
+                    DockNavigation(selected, navigationMotion, navigate, Modifier.fillMaxWidth(), rounded)
                 }
             },
         )
         return
     }
     ReportDockProgressVisibility(track != null, onProgressVisible)
-    if(LocalUniqueInterface.current) {
-        UniquePlaybackDock(track,playing,position,duration,selected,look,motion,onNavigate,onOpen,onToggle,onPrevious,onNext,
-            modifier,artworkModifier,playbackRequested,layout,whitePause=LocalSpotifyStyle.current,
-            showNavigation=showNavigation,navigationMotion=navigationMotion);return
+    // Navigation geometry is independent of playback controls, colours and layout.
+    val player: @Composable (Modifier) -> Unit = { row ->
+        if (track != null) {
+            if (themedPlayer) Box(row) {
+                UniqueMiniRow(track, position, duration, playbackRequested, onOpen, onToggle, onPrevious,
+                    onNext, artworkModifier, spotify)
+            } else MiniPlayerRow(track, playing, position, duration, motion, playbackRequested,
+                onOpen, onToggle, onNext, artworkModifier, row)
+        }
     }
-    val c=look.foreground
-    CompositionLocalProvider(LocalContentColor provides c,LocalPlayerControlsStyle provides controlsStyle) {
-        Box(modifier.navigationBarsPadding().padding(horizontal=12.dp,vertical=8.dp)) {
-            if(layout==DockLayout.Split) Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                if(track!=null) DockGlass(look,track.artwork,motion,playerSurface=true) {
-                    MiniPlayerRow(track,playing,position,duration,motion,playbackRequested,onOpen,onToggle,onNext,artworkModifier,Modifier.fillMaxWidth())
+    val tabs: @Composable (Modifier) -> Unit = { frame ->
+        if (showNavigation) DockNavigation(selected, navigationMotion, onNavigate, frame, rounded)
+        else Spacer(frame.height(navigationHeight))
+    }
+    val ink = look.foreground
+    CompositionLocalProvider(LocalContentColor provides ink, LocalPlayerControlsStyle provides controlsStyle,
+        LocalSpotifyStyle provides false) {
+        Box(modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            val full = Modifier.fillMaxWidth()
+            if (layout == DockLayout.Split) {
+                Column(full, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (track != null) {
+                        if (themedPlayer) UniqueDockSurface(ink, playerSurface = true) { player(full) }
+                        else DockGlass(look, track.artwork, motion, playerSurface = true) { player(full) }
+                    }
+                    when {
+                        !showNavigation -> tabs(full)
+                        rounded -> Box(full.uniqueDockGlass(ink, 32.dp)) { tabs(full) }
+                        else -> DockGlass(look, track?.artwork, motion) { tabs(full) }
+                    }
                 }
-                if (showNavigation) DockGlass(look,track?.artwork,motion) {
-                    DockNavigation(selected,navigationMotion,onNavigate,Modifier.fillMaxWidth(),controlsStyle.expressiveButtons || LocalExpressiveInterface.current)
-                } else Spacer(Modifier.fillMaxWidth().height(66.dp))
-            } else DockGlass(look, track?.artwork, motion, playerSurface = track != null, unified = true) {
-                if(wide && track!=null) Row(verticalAlignment=Alignment.CenterVertically) {
-                    MiniPlayerRow(track,playing,position,duration,motion,playbackRequested,onOpen,onToggle,onNext,
-                        artworkModifier,Modifier.weight(1f))
-                    DockNavigation(selected,navigationMotion,onNavigate,Modifier.width(216.dp),
-                        controlsStyle.expressiveButtons || LocalExpressiveInterface.current,showNavigation)
-                } else Column {
-                    if(track!=null) MiniPlayerRow(track,playing,position,duration,motion,playbackRequested,
-                        onOpen,onToggle,onNext,artworkModifier,Modifier.fillMaxWidth())
-                    DockNavigation(selected,navigationMotion,onNavigate,Modifier.fillMaxWidth(),
-                        controlsStyle.expressiveButtons || LocalExpressiveInterface.current,showNavigation)
+            } else {
+                val content: @Composable () -> Unit = {
+                    if (sideNavigation && track != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                        player(Modifier.weight(1f))
+                        tabs(Modifier.width(216.dp))
+                    } else Column {
+                        player(full)
+                        tabs(full)
+                    }
                 }
+                if (rounded) UniqueDockSurface(ink, playerSurface = track != null, content = content)
+                else DockGlass(look, track?.artwork, motion, playerSurface = track != null, unified = true, content = content)
             }
         }
     }
@@ -218,10 +236,10 @@ private fun ClassicMiniControl(icon: ImageVector, label: String, onClick: () -> 
 }
 
 @Composable
-internal fun DockNavigation(selected:String,motion:Boolean,onNavigate:(String)->Unit,modifier:Modifier,expressive:Boolean,visible:Boolean=true) {
+internal fun DockNavigation(selected:String,motion:Boolean,onNavigate:(String)->Unit,modifier:Modifier,rounded:Boolean) {
     val frame = modifier.height(66.dp)
-    if (!visible) {
-        Spacer(frame)
+    if (rounded) {
+        UniqueNavigation(selected, onNavigate, modifier, motion)
         return
     }
     val ink = LocalContentColor.current
@@ -231,30 +249,26 @@ internal fun DockNavigation(selected:String,motion:Boolean,onNavigate:(String)->
     val dock = LocalDockColours.current
     val accent = if (dock.background != null) ink else homeActionInk()
     val indicator = dock.button ?: when {
-        expressivePalette -> expressiveAccent()
+        expressivePalette -> uniqueColors().blue
         classic || ember -> accent.copy(.20f)
         else -> ink.copy(.10f)
     }
     val selectedInk = when {
         dock.background != null -> indicator.compositeOver(dock.background).readableInk()
         dock.button != null -> dock.button.readableInk()
-        expressivePalette -> Color.Black
+        expressivePalette -> indicator.readableInk()
         classic || ember -> accent
         else -> ink
     }
     DockNavigationBar(
         selected, motion, onNavigate, frame.padding(horizontal = 12.dp, vertical = 8.dp),
         indicatorColor = indicator,
-        indicatorRadius = if (expressive) 25.dp else 16.dp,
+        indicatorRadius = 16.dp,
+        tabColors = PulseDockColors.takeIf { LocalPulseInterface.current && dock.button == null },
         selectedIconScale = 1.08f,
     ) { name, highlighted, motionModifier ->
-        val icon = when (name) {
-            "Home" -> Icons.Rounded.Home
-            "Search" -> Icons.Rounded.Search
-            else -> Icons.Rounded.LibraryMusic
-        }
-        Icon(icon, null, Modifier.size(31.dp).then(motionModifier),
-            tint = if (highlighted) selectedInk else if (dock.background != null) ink else ink.copy(.65f))
+        DockTabIcon(name, false, highlighted, Modifier.size(31.dp).then(motionModifier),
+            if (highlighted) selectedInk else if (dock.background != null) ink else ink.copy(.65f))
     }
 }
 

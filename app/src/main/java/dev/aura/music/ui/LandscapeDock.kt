@@ -69,6 +69,7 @@ internal fun LandscapeDock(
     toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, modifier: Modifier,
     artwork: Modifier, minimise: Boolean, countdown: Boolean, search: DockSearch?,
     progressVisible: ((Boolean) -> Unit)?, layout: DockLayout = DockLayout.Unified,
+    rounded: Boolean = LocalUniqueInterface.current,
 ) {
     val active by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val timeout = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(
@@ -98,8 +99,6 @@ internal fun LandscapeDock(
     val focus = LocalFocusManager.current
     val go: (String) -> Unit = { focus.clearFocus(); navigate(it) }
     val ink = look.foreground
-    val unique = LocalUniqueInterface.current
-    val expressive = LocalExpressiveInterface.current
     val button = LocalDockColours.current.button
     val tint = button ?: when {
         LocalPulseInterface.current -> PulseCoral
@@ -122,10 +121,11 @@ internal fun LandscapeDock(
             androidx.compose.ui.unit.lerp(closed.navigation, opened.navigation, fraction),
             androidx.compose.ui.unit.lerp(closed.player, opened.player, fraction), closed.gap)
 
-        val height = if (unique) 64.dp else 66.dp
+        val height = if (rounded) 64.dp else 66.dp
+        val corner = if (rounded) 32.dp else 28.dp
         CompositionLocalProvider(LocalContentColor provides ink, LocalSpotifyStyle provides false) {
             val split = widths.gap > 0.dp
-            val group = if (split) Modifier else Modifier.uniqueDockGlass(ink, height / 2)
+            val group = if (split) Modifier else Modifier.uniqueDockGlass(ink, corner)
             Row(Modifier.height(height).then(group)
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -133,13 +133,12 @@ internal fun LandscapeDock(
                         interaction++
                     }
                 }, verticalAlignment = Alignment.CenterVertically) {
-                val segment = if (split) Modifier.uniqueDockGlass(ink, height / 2) else Modifier
+                val segment = if (split) Modifier.uniqueDockGlass(ink, corner) else Modifier
                 Box(Modifier.width(widths.navigation).then(segment)) {
                     when {
                         search != null || fraction > .01f ->
-                            SearchNavigation(search ?: lastSearch, go, ink, fraction, closed.navigation)
-                        unique -> UniqueNavigation(selected, go, motion = motion)
-                        else -> DockNavigation(selected, motion, go, Modifier.fillMaxWidth(), expressive)
+                            SearchNavigation(search ?: lastSearch, go, ink, fraction, closed.navigation, rounded)
+                        else -> DockNavigation(selected, motion, go, Modifier.fillMaxWidth(), rounded)
                     }
                 }
                 if (track != null) {
@@ -148,7 +147,7 @@ internal fun LandscapeDock(
                     val fullWidth = androidx.compose.ui.unit.lerp(
                         landscapeWidths(available, false, true, 1f, layout, tablet).player,
                         landscapeWidths(available, true, true, 1f, layout, tablet).player, fraction)
-                    Box(if (split) Modifier.uniqueDockGlass(ink, height / 2) else Modifier) {
+                    Box(if (split) Modifier.uniqueDockGlass(ink, corner) else Modifier) {
                         LandscapePlayer(track, position, duration, requested, compact, expansion, widths.player, fullWidth,
                             ink, tint, artwork, { compact = false; interaction++ }, open, toggle, next, previous)
                     }
@@ -221,12 +220,12 @@ private fun LandscapePlayer(
 
 @Composable
 private fun SearchNavigation(
-    search: DockSearch?, navigate: (String) -> Unit, ink: Color, fraction: Float, initial: Dp,
+    search: DockSearch?, navigate: (String) -> Unit, ink: Color, fraction: Float, initial: Dp, rounded: Boolean,
 ) {
     val margin = androidx.compose.ui.unit.lerp((initial / 6 - 24.dp).coerceAtLeast(4.dp), 4.dp, fraction)
     val reveal = ((fraction - .25f) / .65f).coerceIn(0f, 1f)
     Row(Modifier.fillMaxSize().padding(horizontal = margin), verticalAlignment = Alignment.CenterVertically) {
-        IconButton({ navigate("Home") }) { Icon(Icons.Rounded.Home, "Home", tint = ink) }
+        IconButton({ navigate("Home") }) { DockTabIcon("Home", rounded, false, Modifier.size(24.dp), ink, "Home") }
         BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             val width = androidx.compose.ui.unit.lerp(48.dp, maxWidth, fraction)
             Box(Modifier.width(width).height(48.dp).clip(CircleShape).background(ink.copy(.10f)),
@@ -237,7 +236,7 @@ private fun SearchNavigation(
                 }
             }
         }
-        IconButton({ navigate("Library") }) { Icon(Icons.Rounded.LibraryMusic, "Library", tint = ink) }
+        IconButton({ navigate("Library") }) { DockTabIcon("Library", rounded, false, Modifier.size(24.dp), ink, "Library") }
     }
 }
 

@@ -77,7 +77,7 @@ internal fun AppearanceSettings(
                     motionStyle != MotionStyle.MatchAppearance -> motionStyle.label
                     else -> "Animations on"
                 }
-                SettingsLink(SettingsPage.Dock, "${effectiveDockLayout(prefs).label} dock · $motionLabel", open)
+                SettingsLink(SettingsPage.Dock, "${DockStyle.from(prefs).name} · ${effectiveDockLayout(prefs).label} · $motionLabel", open)
             }
         }
         SettingsPage.Interface -> {
@@ -151,15 +151,26 @@ internal fun AppearanceSettings(
             SettingsPanel {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Rounded.Dock, null, Modifier.size(20.dp))
-                    Text("Dock layout", style = MaterialTheme.typography.titleMedium)
+                    Text("Dock style", style = MaterialTheme.typography.titleMedium)
                 }
+                val style = DockStyle.from(prefs)
+                DockStylePreview(interfaceStyle, prefs, style.rounded(interfaceStyle))
+                ChoiceStrip("Dock style", DockStyle.entries.map { it.name }, style.name,
+                    { set(mapOf(DOCK_STYLE to it)) })
+                AppearanceDescription(when (style) {
+                    DockStyle.Theme -> "Match the dock shape and icons to the app appearance."
+                    DockStyle.Rounded -> "Use the rounded tabs and icons from Pulse and Spotify."
+                    DockStyle.Standard -> "Use the tabs and icons from Classic and Ember."
+                })
+                HorizontalDivider()
+                Text("Dock layout", style = MaterialTheme.typography.titleMedium)
                 val fixed = fixedDockLayout(prefs)
                 ChoiceStrip("Dock layout", listOf("Auto") + DockLayout.entries.map { it.name },
                     fixed?.name ?: "Auto", { set(mapOf(DOCK_LAYOUT_OVERRIDE to it)) })
                 AppearanceDescription(when (fixed) {
                     null -> "Use saved layouts on phones and a unified dock in landscape and tablet mode."
-                    DockLayout.Unified -> "Keep the player and tabs together in every appearance. Buttons follow the theme."
-                    DockLayout.Split -> "Separate the player and tabs in every appearance. Buttons follow the theme."
+                    DockLayout.Unified -> "Keep the player and tabs together."
+                    DockLayout.Split -> "Separate the player and tabs."
                 })
                 AppearanceSwitch("Minimise in phone portrait", "Show the cover alone after 10 seconds of inactivity.",
                     prefs["dockMinimised"] == "true") { set(mapOf("dockMinimised" to it.toString())) }
@@ -222,6 +233,29 @@ internal fun AppearanceSettings(
 @Composable
 private fun AppearanceDescription(text: String) {
     Text(text, color = Muted, style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun DockStylePreview(style: InterfaceStyle, prefs: Map<String, String>, rounded: Boolean) {
+    var tab by remember { mutableStateOf("Search") }
+    val palette = DockColours(parseColour(prefs[DOCK_COLOUR]), parseColour(prefs[BUTTON_COLOUR]))
+    val look = appInterfaceLook(style, null, usesLightTheme(prefs), appBackground(prefs, style) == AppBackground.Black)
+        .withBackground(parseColour(prefs[BROWSE_COLOUR])).withBackground(palette.background)
+    val shape = RoundedCornerShape(if (rounded) 32.dp else 28.dp)
+    CompositionLocalProvider(
+        LocalDockColours provides palette, LocalContentColor provides look.foreground,
+        LocalClassicInterface provides (style == InterfaceStyle.Classic),
+        LocalEmberInterface provides (style == InterfaceStyle.Ember),
+        LocalPulseInterface provides (style == InterfaceStyle.Pulse),
+        LocalExpressiveInterface provides DockStyle.Theme.rounded(style), LocalSpotifyStyle provides false,
+    ) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.widthIn(max = 400.dp).fillMaxWidth().clip(shape).background(look.background)
+                .border(1.dp, look.foreground.copy(alpha = .14f), shape)) {
+                DockNavigation(tab, LocalInterfaceMotion.current, { tab = it }, Modifier.fillMaxWidth(), rounded)
+            }
+        }
+    }
 }
 
 @Composable
@@ -305,6 +339,7 @@ private fun InterfacePreview(style: InterfaceStyle, track: Track, prefs: Map<Str
                 dock = { modifier ->
                     FloatingPlaybackDock(track, true, 84_000L, 240_000L, "Home", look.withBackground(LocalDockColours.current.background), false, {}, {}, {}, {},
                         modifier, layout = effectiveDockLayout(prefs + ("interfaceStyle" to style.label)),
+                        rounded = DockStyle.from(prefs).rounded(style),
                         controlsStyle = playerControlsStyle(prefs, false), navigationMotion = false)
                 },
                 backdrop = { AppBackgroundSurface(look, appBackground(prefs, style), track.artwork, false, solidBlack) },

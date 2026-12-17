@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -82,6 +83,56 @@ class LandscapeDockTest {
             LocalArtworkPreview provides { _, modifier -> Box(modifier.background(Color(0xFFFF915A))) },
         ) {
             MaterialTheme { Box(Modifier.fillMaxSize().background(Color(0xFFF8F1FF)), content = content) }
+        }
+    }
+
+    @Test fun independentStylesKeepThemeControls() {
+        for (wide in listOf(false, true)) {
+            if (!wide) paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig(
+                screenWidth = 412, screenHeight = 884, density = Density.MEDIUM, softButtons = false))
+            else paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig(
+                screenWidth = 440, screenHeight = 956, density = Density.MEDIUM,
+                orientation = ScreenOrientation.LANDSCAPE, softButtons = false))
+            for (theme in InterfaceStyle.available) for (style in listOf(DockStyle.Rounded, DockStyle.Standard))
+                for (layout in DockLayout.entries) for (active in listOf(false, true)) {
+                    val name = "$theme-$style-$layout-" + (if (wide) "wide" else "phone") + (if (active) "-playing" else "-idle")
+                    val themed = theme == InterfaceStyle.Pulse || theme == InterfaceStyle.Spotify
+                    val rounded = style.rounded(theme)
+                    var inspected = false
+                    paparazzi.snapshot(name) {
+                        Fixture(false) {
+                            val colours = if (layout == DockLayout.Split) LocalDockColours.current else DockColours()
+                            val look = appInterfaceLook(theme, null, false, false).withBackground(colours.background)
+                            CompositionLocalProvider(
+                                LocalLandscapeBrowse provides wide,
+                                LocalPulseInterface provides (theme == InterfaceStyle.Pulse),
+                                LocalSpotifyStyle provides (theme == InterfaceStyle.Spotify),
+                                LocalEmberInterface provides (theme == InterfaceStyle.Ember),
+                                LocalClassicInterface provides (theme == InterfaceStyle.Classic),
+                                LocalUniqueInterface provides themed, LocalExpressiveInterface provides themed,
+                                LocalDockColours provides colours,
+                            ) {
+                                Box(Modifier.fillMaxSize().background(look.background).drawWithContent {
+                                    drawContent()
+                                    val home = control("Home").boundsInRoot
+                                    assertEquals(name, if (rounded) 48f else 50f, home.height, 1f)
+                                    assertTrue(control("Library").boundsInRoot.left > home.right)
+                                    fun has(label: String) = find(root.semanticsOwner.unmergedRootSemanticsNode) {
+                                        it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+                                    } != null
+                                    assertEquals(name, active && themed && !wide, has("Previous track"))
+                                    assertEquals(name, active, has("Pause"))
+                                    inspected = true
+                                }) {
+                                    FloatingPlaybackDock(if (active) song else null, active, 59000L, song.duration, "Search",
+                                        look, false, {}, {}, {}, {}, Modifier.align(Alignment.BottomCenter),
+                                        layout = layout, rounded = rounded)
+                                }
+                            }
+                        }
+                    }
+                    assertTrue(name, inspected)
+                }
         }
     }
 

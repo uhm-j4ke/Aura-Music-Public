@@ -77,6 +77,39 @@ class CustomControlsTest {
         assertTrue(checked)
     }
 
+    @Test fun changingDockStyleKeepsTheLayoutAndTheme() {
+        view = ComposeView(paparazzi.context)
+        var checked = false
+        val original = mapOf("interfaceStyle" to "Ember", "theme" to "Dark", "emberDockLayout" to "Split",
+            DOCK_LAYOUT_OVERRIDE to "Unified", BUTTON_COLOUR to "97F9D8")
+        view.setContent {
+            root = LocalView.current as RootForTest
+            var prefs by remember { mutableStateOf(original) }
+            MaterialTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    Column { AppearanceSettings(SettingsPage.Dock, prefs, null, { prefs = prefs + it }, {}) }
+                }
+            }
+            LaunchedEffect(Unit) {
+                delay(500)
+                for (style in listOf(DockStyle.Rounded, DockStyle.Standard, DockStyle.Theme)) {
+                    tap(style.name)
+                    assertEquals(original + (DOCK_STYLE to style.name), prefs)
+                    assertEquals(style, DockStyle.from(prefs))
+                    assertEquals(DockLayout.Unified, effectiveDockLayout(prefs))
+                    for (option in DockStyle.entries) {
+                        val selected = generateSequence(control(option.name)) { it.parent }
+                            .firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.Selected) }
+                        assertEquals("Selected style after tapping $style", option == style, selected)
+                    }
+                }
+                checked = true
+            }
+        }
+        paparazzi.gif(view, name = "dock-style", start = 0, end = 2300, fps = 10)
+        assertTrue("All three style choices were tapped", checked)
+    }
+
     @Test fun queueHeaderAndTrackMenusOnlyCaptureWhileOpen() {
         view = ComposeView(paparazzi.context)
         var checked = false

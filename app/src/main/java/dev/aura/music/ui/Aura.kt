@@ -356,6 +356,7 @@ fun Aura(vm: MainViewModel) {
                             playbackRequested = vm.playbackRequested,
                             controlsStyle = playerControlsStyle(prefs,animationAllowed),
                             layout = effectiveDockLayout(prefs, landscape),
+                            rounded = DockStyle.from(prefs).rounded(interfaceStyle),
                             onPrevious = vm::previous,
                             minimise = if (landscape) prefs[LANDSCAPE_MINIMISE] != "false" else prefs["dockMinimised"] == "true",
                             dockSearch = if (landscape && tab == "Search" && currentPage.route == null)

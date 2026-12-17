@@ -2,7 +2,11 @@ package dev.aura.music
 
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
+import dev.aura.music.data.LibraryBackup
 import dev.aura.music.data.portableLibrarySettings
+import dev.aura.music.data.readLibraryBackup
+import dev.aura.music.data.writeTo
+import java.io.ByteArrayOutputStream
 import dev.aura.music.ui.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -34,6 +38,41 @@ class LandscapeGlassTest {
             assertEquals(prefs, portableLibrarySettings(unknown))
             assertEquals(choice, effectiveDockLayout(unknown))
         }
+    }
+
+    @Test fun dockStyleDefaultsFollowAppearanceUntilOverridden() {
+        assertEquals(DockStyle.Theme, DockStyle.from(emptyMap()))
+        assertEquals(DockStyle.Theme, DockStyle.from(mapOf(DOCK_STYLE to "Unknown")))
+        val defaults = mapOf(InterfaceStyle.Pulse to true, InterfaceStyle.Spotify to true,
+            InterfaceStyle.Classic to false, InterfaceStyle.Ember to false)
+        for ((appearance, rounded) in defaults) {
+            val prefs = mapOf("interfaceStyle" to appearance.label)
+            assertEquals(rounded, DockStyle.from(prefs).rounded(appearance))
+            assertEquals(rounded, DockStyle.Theme.rounded(appearance))
+            assertTrue(DockStyle.Rounded.rounded(appearance))
+            assertFalse(DockStyle.Standard.rounded(appearance))
+        }
+    }
+
+    @Test fun dockStyleAndLayoutSurviveLibraryBackupIndependently() {
+        fun roundTrip(settings: Map<String, String>): Map<String, String> {
+            val bytes = ByteArrayOutputStream()
+            LibraryBackup(playlists = emptyList(), entries = emptyList(), likes = emptyList(),
+                tracks = emptyList(), settings = settings).writeTo(bytes)
+            return readLibraryBackup(bytes.toByteArray().inputStream()).settings
+        }
+        val original = mapOf("interfaceStyle" to "Spotify", "spotifyDockLayout" to "Unified",
+            "theme" to "Dark", BUTTON_COLOUR to "97F9D8")
+        for (style in DockStyle.entries) for (layout in DockLayout.entries) {
+            val saved = original + mapOf(DOCK_STYLE to style.name, DOCK_LAYOUT_OVERRIDE to layout.name)
+            val restored = roundTrip(portableLibrarySettings(saved))
+            assertEquals(saved, restored)
+            assertEquals(style, DockStyle.from(restored))
+            assertEquals(layout, effectiveDockLayout(restored))
+            assertEquals(layout, effectiveDockLayout(restored, landscape = true))
+        }
+        assertEquals(original, roundTrip(original + (DOCK_STYLE to "Unknown")))
+        assertEquals(DockStyle.Theme, DockStyle.from(roundTrip(original)))
     }
 
     @Test fun splitGapAndPlayerAlwaysFitDuringCollapse() {

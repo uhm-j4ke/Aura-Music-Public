@@ -20,45 +20,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import dev.aura.music.data.Track
 
-@Composable internal fun UniquePlaybackDock(track:Track?,playing:Boolean,position:Long,duration:Long,
-    selected:String,look:PlayerLook,motion:Boolean,onNavigate:(String)->Unit,onOpen:()->Unit,
-    onToggle:()->Unit,onPrevious:()->Unit,onNext:()->Unit,modifier:Modifier,artworkModifier:Modifier,
-    requested:Boolean,layout:DockLayout,whitePause:Boolean=false,showNavigation:Boolean=true,navigationMotion:Boolean=motion) {
-    val c=look.foreground
-    CompositionLocalProvider(LocalContentColor provides c,LocalSpotifyStyle provides false) {
-        Column(modifier.navigationBarsPadding().padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(if(layout==DockLayout.Split)8.dp else 0.dp)) {
-            if (layout == DockLayout.Unified) {
-                UniqueDockSurface(c, playerSurface = track != null) {
-                    Column {
-                        if(track!=null)UniqueMiniRow(track,position,duration,requested,onOpen,onToggle,onPrevious,onNext,artworkModifier,whitePause)
-                        if (showNavigation) UniqueNavigation(selected,onNavigate,motion=navigationMotion)
-                        else Spacer(Modifier.fillMaxWidth().height(64.dp))
-                    }
-                }
-            } else {
-                if (track != null) UniqueDockSurface(c, playerSurface = true) {
-                    UniqueMiniRow(track,position,duration,requested,onOpen,onToggle,onPrevious,onNext,artworkModifier,whitePause)
-                }
-                if (showNavigation) Box(Modifier.fillMaxWidth().uniqueDockGlass(c,32.dp)) { UniqueNavigation(selected,onNavigate,motion=navigationMotion) }
-                else Spacer(Modifier.fillMaxWidth().height(64.dp))
-            }
-        }
-    }
-}
-
-@Composable private fun UniqueDockSurface(ink: Color, playerSurface: Boolean, content: @Composable () -> Unit) {
+@Composable internal fun UniqueDockSurface(ink: Color, playerSurface: Boolean, content: @Composable () -> Unit) {
     val travel = if (playerSurface) LocalDockSurfaceTransition.current else Modifier
     if (travel == Modifier) {
-        Box(Modifier.uniqueDockGlass(ink)) { content() }
+        Box(Modifier.uniqueDockGlass(ink, 32.dp)) { content() }
     } else {
         Box {
-            Box(Modifier.matchParentSize().then(travel).uniqueDockGlass(ink))
+            Box(Modifier.matchParentSize().then(travel).uniqueDockGlass(ink, 32.dp))
             content()
         }
     }
 }
 
-@Composable private fun UniqueMiniRow(track:Track,position:Long,duration:Long,requested:Boolean,
+@Composable internal fun UniqueMiniRow(track:Track,position:Long,duration:Long,requested:Boolean,
     onOpen:()->Unit,onToggle:()->Unit,onPrevious:()->Unit,onNext:()->Unit,artworkModifier:Modifier,whitePause:Boolean) {
     val c=LocalContentColor.current;val palette=uniqueColors()
     val pulse = LocalPulseInterface.current
@@ -117,7 +91,8 @@ internal fun UniqueNavigation(
 ) {
     val ink = LocalContentColor.current
     val custom = LocalDockColours.current.button
-    val indicator = custom ?: uniqueColors().blue
+    val indicator = custom ?: if (LocalClassicInterface.current || LocalEmberInterface.current)
+        homeActionInk() else uniqueColors().blue
     val selectedInk = indicator.readableInk()
     DockNavigationBar(
         selected, motion, onNavigate,
@@ -128,10 +103,20 @@ internal fun UniqueNavigation(
     ) { name, highlighted, motionModifier ->
         val size = Modifier.size(29.dp).then(motionModifier)
         val tint = if (highlighted) selectedInk else ink
-        when (name) {
-            "Home" -> Icon(if (highlighted) Icons.Rounded.Home else Icons.Outlined.Home, null, size, tint)
-            "Search" -> Icon(Icons.Rounded.Search, null, size, tint)
-            else -> Icon(painterResource(dev.aura.music.R.drawable.ic_unique_library), null, size, tint)
-        }
+        DockTabIcon(name, true, highlighted, size, tint)
+    }
+}
+
+@Composable
+internal fun DockTabIcon(
+    name: String, rounded: Boolean, highlighted: Boolean, modifier: Modifier, tint: Color,
+    label: String? = null,
+) {
+    when {
+        name == "Home" -> Icon(if (rounded && !highlighted) Icons.Outlined.Home else Icons.Rounded.Home,
+            label, modifier, tint)
+        name == "Search" -> Icon(Icons.Rounded.Search, label, modifier, tint)
+        rounded -> Icon(painterResource(dev.aura.music.R.drawable.ic_unique_library), label, modifier, tint)
+        else -> Icon(Icons.Rounded.LibraryMusic, label, modifier, tint)
     }
 }
