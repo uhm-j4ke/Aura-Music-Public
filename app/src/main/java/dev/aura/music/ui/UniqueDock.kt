@@ -33,7 +33,7 @@ import dev.aura.music.data.Track
 }
 
 @Composable internal fun UniqueMiniRow(track:Track,position:Long,duration:Long,requested:Boolean,
-    onOpen:()->Unit,onToggle:()->Unit,onPrevious:()->Unit,onNext:()->Unit,artworkModifier:Modifier,whitePause:Boolean) {
+    onOpen:()->Unit,onToggle:()->Unit,onPrevious:()->Unit,onNext:()->Unit,artworkModifier:Modifier,whitePause:Boolean,playing:Boolean) {
     val c=LocalContentColor.current;val palette=uniqueColors()
     val pulse = LocalPulseInterface.current
     val accent = if (LocalDockColours.current.background != null) c else if (pulse) PulseViolet else palette.plum
@@ -47,12 +47,7 @@ import dev.aura.music.data.Track
         Column(Modifier.weight(1f).padding(start=10.dp,end=2.dp)) {
             SongTitle(track.title, color = c, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold)
             Text(track.artist,fontSize=11.sp,lineHeight=14.sp,color=c.copy(.78f),maxLines=1,overflow=TextOverflow.Ellipsis)
-            Canvas(Modifier.padding(top=6.dp).fillMaxWidth(.84f).height(4.dp).semantics {
-                contentDescription="Playback position";progressBarRangeInfo=ProgressBarRangeInfo(if(duration>0)(position.toFloat()/duration).coerceIn(0f,1f) else 0f,0f..1f)
-            }) {
-                drawRoundRect(accent.copy(.18f),cornerRadius=androidx.compose.ui.geometry.CornerRadius(size.height/2))
-                if(duration>0)drawRoundRect(accent,size=androidx.compose.ui.geometry.Size(size.width*(position.toFloat()/duration).coerceIn(0f,1f),size.height),cornerRadius=androidx.compose.ui.geometry.CornerRadius(size.height/2))
-            }
+            MiniWaveProgress(position, duration, playing, accent, Modifier.fillMaxWidth().height(12.dp))
         }
         IconButton(onPrevious,Modifier.size(48.dp)){Icon(Icons.Rounded.SkipPrevious,"Previous track",Modifier.size(24.dp), tint=c)}
         val button = LocalDockColours.current.button ?: if (LocalDockFrost.current?.liquid == true) {

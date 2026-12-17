@@ -91,7 +91,7 @@ internal fun LauncherIconSettings() {
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Text("Choose the icon shown on your home screen. Your launcher may take a moment to refresh.",
+    Text("Your launcher may take a moment to refresh.",
         style = MaterialTheme.typography.bodyMedium, color = Muted)
     LauncherIconChoices(selected, enabled = !busy) { icon ->
         if (busy || icon == selected) return@LauncherIconChoices

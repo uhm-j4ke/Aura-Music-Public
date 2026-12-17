@@ -47,7 +47,6 @@ internal fun ColourPanel(prefs: Map<String, String>, set: (Map<String, String>) 
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     SettingsPanel(spacing = 0.dp) {
         Text("Custom colours", style = MaterialTheme.typography.titleMedium)
-        Text("Keep these colours across all app appearances.", style = MaterialTheme.typography.bodySmall, color = Muted)
         colourNames.forEach { (key, title) ->
             val colour = parseColour(prefs[key])
             Row(Modifier.fillMaxWidth().clickable { editing = key }.heightIn(min = 56.dp),
@@ -57,7 +56,7 @@ internal fun ColourPanel(prefs: Map<String, String>, set: (Map<String, String>) 
                     if (colour == null) Icon(Icons.Rounded.Palette, null, Modifier.size(18.dp))
                 }
                 Text(title, Modifier.weight(1f))
-                Text(colour?.let { "#" + prefs[key] } ?: "Auto", style = MaterialTheme.typography.labelMedium)
+                Text(colour?.let { "#" + prefs[key] } ?: "Default", style = MaterialTheme.typography.labelMedium)
                 Icon(Icons.Rounded.ChevronRight, null)
             }
         }

@@ -80,6 +80,10 @@ internal fun SongEntrances(
         LocalSongEntranceBottomOcclusion provides occludedPixels, content = content)
 }
 
+// Let rows expand behind the floating dock. The list still reserves its full height at the end.
+internal fun scrollRevealOcclusion(clearance: Dp, wide: Boolean): Dp =
+    (clearance - if (wide) 56.dp else 28.dp).coerceAtLeast(0.dp)
+
 internal fun scrollSongReveal(visiblePixels: Float, rowPixels: Int): Float =
     (visiblePixels / (rowPixels.coerceAtLeast(1) * .90f)).coerceIn(0f, 1f)
 
@@ -105,12 +109,17 @@ private class ScrollReveal {
 internal fun Modifier.scrollEntrance(key: Any): Modifier {
     val session = LocalSongEntranceSession.current ?: return this
     if (!LocalScrollStaggeredEntrances.current || !LocalNavigationActive.current || !LocalInterfaceMotion.current) return this
-    val bottom = LocalSongEntranceBottomOcclusion.current
+    val dock = LocalDockClearance.current
+    val wide = LocalLandscapeBrowse.current
+    val occlusion = LocalSongEntranceBottomOcclusion.current
+    val bottom = if (dock > 0.dp && occlusion > 0f) with(LocalDensity.current) {
+        minOf(occlusion, scrollRevealOcclusion(dock, wide).toPx())
+    } else occlusion
     val style = LocalMotionStyle.current
     val profile = auraMotionProfile()
     val timing = remember(style, profile) { listEntranceTiming(style, profile) }
     val scope = rememberCoroutineScope()
-    val state = remember(session, key) { ScrollReveal() }
+    val state = remember(session, key, wide) { ScrollReveal() }
     val travel = when (style) {
         MotionStyle.Springy -> 21
         MotionStyle.Quick -> 10
@@ -135,7 +144,9 @@ internal fun Modifier.scrollEntrance(key: Any): Modifier {
             state.direction = if (painted.top - top > 1f || top + height / 2 < dockTop / 2) -1f else 1f
             if (!wasVisible) {
                 state.reveal?.cancel()
-                val moving = session.isScrolling()
+                // The timed stagger can lag a fast flick by several rows on a short screen.
+                // At the lower landscape edge the scroll itself drives the entire reveal.
+                val moving = session.isScrolling() && !(wide && dock > 0.dp && state.direction > 0f)
                 val wait = if (moving) session.scrollDelay(SystemClock.uptimeMillis(), timing.stagger) else 0L
                 state.reveal = scope.launch {
                     if (moving) {

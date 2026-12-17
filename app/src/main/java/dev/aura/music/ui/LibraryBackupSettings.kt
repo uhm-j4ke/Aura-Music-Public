@@ -54,10 +54,10 @@ internal fun RestoreLibraryDialog(
                         maxLines = 7, color = Muted)
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (replace) Text("This removes playlists and likes that are missing from the backup. Your audio files and downloads are kept.")
-                else Text("Merge adds missing playlists, songs and likes while keeping existing playlist order.")
+                if (replace) Text("Removes playlists and likes missing from this backup. Keeps audio files and downloads.")
+                else Text("Merge keeps your existing playlists and song order.")
                 val local = backup.tracks.count { it.local }
-                if (local > 0) Text("$local local songs need the matching audio files on this device.")
+                if (local > 0) Text("$local local songs need matching files on this device.")
                 if (backup.settings.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(settings, { settings = it }, enabled = !busy)
                     Text("Apply backup settings")
@@ -81,8 +81,7 @@ internal fun RestoreLibraryDialog(
 @Composable
 internal fun BackupSettings(busy: Boolean, export: () -> Unit, restore: () -> Unit) {
     SettingsPanel {
-        Text("Save your playlists, liked songs, and portable settings to a file you choose.", color = Muted)
-        Text("Add your audio files again on the new device to match local songs.", color = Muted)
+        Text("Backs up playlists, likes and settings. Audio files are excluded.", color = Muted)
         TextButton(onClick = export, enabled = !busy) {
             Icon(Icons.Rounded.FileDownload, null)
             Spacer(Modifier.width(8.dp))

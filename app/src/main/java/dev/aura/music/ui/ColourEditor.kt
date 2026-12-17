@@ -125,7 +125,7 @@ internal fun ColourControls(title: String, initial: String?, saved: List<String>
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ apply("") }) { Text("Auto") }
+            TextButton({ apply("") }) { Text("Reset") }
             Button({ apply(hex) }, enabled = valid) { Text("Apply") }
         }
     }

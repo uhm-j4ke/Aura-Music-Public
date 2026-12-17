@@ -42,44 +42,34 @@ internal fun AppearanceSettings(
     when (page) {
         SettingsPage.Appearance -> {
             SettingsPanel {
-                SettingToggle("Simple interface", prefs[SIMPLE_INTERFACE] == "true",
-                    summary = "Focus on music with fewer shortcuts, a simpler Home and roomier lists.") {
+                SettingToggle("Simple interface", prefs[SIMPLE_INTERFACE] == "true") {
                     set(mapOf(SIMPLE_INTERFACE to it.toString()))
                 }
-            }
-            SettingsPanel {
                 val available = android.os.Build.VERSION.SDK_INT >= 33
                 val enabled = prefs[LIQUID_GLASS] == "true"
                 SettingToggle("Liquid Glass", enabled, summary = when {
-                    !available -> "Live refraction needs Android 13 or newer. Your normal colours stay active."
+                    !available -> "Requires Android 13 or later."
                     enabled && appMotion?.dockFrost == false -> "Paused by power or motion settings."
-                    else -> "Bend the background through the dock, playback button and menus. Keep your colour tints."
+                    else -> null
                 }) { set(mapOf(LIQUID_GLASS to it.toString())) }
             }
             if (LocalSettingsSplit.current) return
             SettingsPanel(spacing = 0.dp) {
-                SettingsLink(SettingsPage.Interface, "Home, Search and Library · ${interfaceStyle.label}", open)
+                SettingsLink(SettingsPage.Interface, interfaceStyle.label, open)
                 HorizontalDivider()
-                SettingsLink(SettingsPage.Player, "Now Playing controls · ${playerLayout.label}", open)
+                SettingsLink(SettingsPage.Player, playerLayout.label, open)
             }
             SettingsPanel(spacing = 0.dp) {
-                val motionLabel = when {
-                    reducedMotion -> "Reduced motion"
-                    appMotion?.systemAnimations == false -> "Android animations off"
-                    appMotion?.batterySaver == true -> "Battery Saver"
-                    motionStyle != MotionStyle.MatchAppearance -> motionStyle.label
-                    else -> "Animations on"
-                }
-                SettingsLink(SettingsPage.Dock, "${dockChoice(prefs)} · ${DockStyle.from(prefs).name}", open)
+                SettingsLink(SettingsPage.Dock, null, open)
                 HorizontalDivider()
-                SettingsLink(SettingsPage.Motion, motionLabel, open)
+                SettingsLink(SettingsPage.Motion, if (reducedMotion) "Reduced" else null, open)
             }
             SettingsPanel(spacing = 0.dp) {
                 SettingsLink(SettingsPage.Theme, if (dark) "Dark" else "Light", open)
                 HorizontalDivider()
-                SettingsLink(SettingsPage.Background, "App colours, dock and Now Playing", open)
+                SettingsLink(SettingsPage.Background, null, open)
                 HorizontalDivider()
-                SettingsLink(SettingsPage.AppIcon, "Home screen and app drawer", open)
+                SettingsLink(SettingsPage.AppIcon, null, open)
             }
         }
         SettingsPage.Interface -> {
@@ -87,12 +77,10 @@ internal fun AppearanceSettings(
                 set(mapOf("interfaceStyle" to it))
             }
             SettingsPanel {
-                SettingToggle("Blurred song outlines", songOutlinePreference(prefs, interfaceStyle),
-                    summary = "Show artwork-tinted song tiles in ${interfaceStyle.label}.") { enabled ->
+                SettingToggle("Blurred song outlines", songOutlinePreference(prefs, interfaceStyle)) { enabled ->
                     set(mapOf(songOutlineKey(interfaceStyle) to enabled.toString()))
                 }
             }
-            Text("Preview", style = MaterialTheme.typography.titleMedium)
             Crossfade(interfaceStyle, animationSpec = tween(if (motion) 180 else 0), label = "interface-preview") { style ->
                 PreviewPhone("${style.label} app interface") { InterfacePreview(style, track, prefs) }
             }
@@ -104,12 +92,10 @@ internal fun AppearanceSettings(
             }
             if (playerLayout == PlayerLayout.Classic) {
                 Text("Classic shroud", style = MaterialTheme.typography.titleMedium)
-                AppearanceDescription("White uses red controls. Black uses blue.")
                 AppearanceOptions(ClassicShroud.entries.map { it.name }, ClassicShroud.from(prefs[ClassicShroud.preferenceKey]).name) {
                     set(mapOf(ClassicShroud.preferenceKey to it))
                 }
             }
-            Text("Preview", style = MaterialTheme.typography.titleMedium)
             Crossfade(playerLayout, animationSpec = tween(if (motion) 180 else 0), label = "player-preview") { layout ->
                 PreviewPhone("${layout.label} player layout") { PlayerPreview(layout, track, prefs) }
             }
@@ -123,7 +109,9 @@ internal fun AppearanceSettings(
             ColourPanel(prefs, set)
             SettingsPanel {
                 Text("App background", style = MaterialTheme.typography.titleMedium)
-                AppearanceDescription(if (parseColour(prefs[BROWSE_COLOUR]) != null) "Custom colour active. Pick a background below to replace it." else "Solid black applies to browsing and Settings across appearances.")
+                if (parseColour(prefs[BROWSE_COLOUR]) != null) {
+                    AppearanceDescription("Choosing a background replaces your custom colour.")
+                }
                 AppearanceOptions(AppBackground.entries.map { it.label }, interfaceBackground) { label ->
                     set(appBackgroundSettings(interfaceStyle, AppBackground.entries.first { it.label == label }) + (BROWSE_COLOUR to ""))
                 }
@@ -134,12 +122,6 @@ internal fun AppearanceSettings(
                 AppearanceOptions(options.map { it.label }, playerBackground.label) { label ->
                     set(options.first { it.label == label }.settings(playerLayout))
                 }
-                val explanation = when (playerBackground) {
-                    PlayerBackground.Colours -> "An abstract gradient sampled from the cover."
-                    PlayerBackground.Blur -> "The cover itself, softened behind the controls."
-                    PlayerBackground.FullCover, PlayerBackground.LiveBlur, PlayerBackground.Solid -> null
-                }
-                explanation?.let { AppearanceDescription(it) }
                 if (currentTrack?.artwork != null && playerBackground in setOf(PlayerBackground.Colours, PlayerBackground.Blur)) {
                     val look = rememberPlayerLook(currentTrack.artwork)
                     Box(Modifier.fillMaxWidth().height(66.dp).clip(RoundedCornerShape(12.dp))) {
@@ -157,38 +139,33 @@ internal fun AppearanceSettings(
                     set(mapOf(MOTION_STYLE to MotionStyle.entries.first { it.label == label }.name))
                 }
                 HorizontalDivider()
-                AppearanceSwitch("Staggered entrances", "Bring rows in one by one when a section opens.",
-                    prefs[STAGGERED_ENTRANCES] != "false") {
+                SettingToggle("Staggered entrances", prefs[STAGGERED_ENTRANCES] != "false") {
                     set(mapOf(STAGGERED_ENTRANCES to it.toString()))
                 }
                 HorizontalDivider()
-                AppearanceSwitch("Stagger on scroll", "Bring songs, playlists and cards into view as you scroll.",
-                    scrollStaggerEnabled(prefs)) {
+                SettingToggle("Stagger on scroll", scrollStaggerEnabled(prefs)) {
                     set(mapOf(SCROLL_STAGGERED_ENTRANCES to it.toString()))
                 }
             }
             SettingsPanel {
-                AppearanceSwitch("Reduce motion", "Use fewer transitions and keep artwork still.",
-                    reducedMotion) {
+                SettingToggle("Reduce motion", reducedMotion) {
                     set(mapOf("reducedMotion" to it.toString()))
                 }
                 if (!reducedMotion) {
                     when {
                         appMotion?.systemAnimations == false -> AppearanceDescription(
-                            "Android animations are off. Turn them on in Android settings to restore motion in Aura.")
+                            "Android animations are off.")
                         appMotion?.batterySaver == true -> AppearanceDescription(
-                            "Battery Saver pauses artwork motion, seek waves and live dock blur. Tabs and buttons still animate.")
+                            "Battery Saver limits animations and blur.")
                         else -> Unit
                     }
                 }
                 HorizontalDivider()
-                AppearanceSwitch("Predicted swipe", "Preview the previous screen as you swipe back.",
-                    prefs[PREDICTED_SWIPE] != "false") {
+                SettingToggle("Preview back swipe", prefs[PREDICTED_SWIPE] != "false") {
                     set(mapOf(PREDICTED_SWIPE to it.toString()))
                 }
                 HorizontalDivider()
-                AppearanceSwitch("Lightweight effects", "Use a static dock surface and stop animated background colours.",
-                    prefs["effects"] == "Lite") {
+                SettingToggle("Lightweight effects", prefs["effects"] == "Lite") {
                     set(mapOf("effects" to if (it) "Lite" else "Balanced"))
                 }
             }
@@ -200,16 +177,6 @@ internal fun AppearanceSettings(
 @Composable
 private fun AppearanceDescription(text: String) {
     Text(text, color = Muted, style = MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
-private fun AppearanceSwitch(
-    label: String,
-    summary: String,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    SettingToggle(label, checked, summary, onChange = onChange)
 }
 
 @Composable

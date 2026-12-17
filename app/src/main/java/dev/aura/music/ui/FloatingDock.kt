@@ -38,7 +38,7 @@ internal fun FloatingPlaybackDock(
     if (LocalLandscapeBrowse.current) {
         LandscapeDock(track, playbackRequested, position, duration, selected, look, navigationMotion,
             onNavigate, onOpen, onToggle, onNext, onPrevious, modifier, artworkModifier,
-            minimise, countdownEnabled, dockSearch, onProgressVisible, layout, rounded, pill)
+            minimise, countdownEnabled, dockSearch, onProgressVisible, layout, rounded, pill, playing)
         return
     }
     val config=LocalConfiguration.current
@@ -78,8 +78,8 @@ internal fun FloatingPlaybackDock(
         if (track != null) {
             if (themedPlayer) Box(row) {
                 UniqueMiniRow(track, position, duration, playbackRequested, onOpen, onToggle, onPrevious,
-                    onNext, artworkModifier, spotify)
-            } else MiniPlayerRow(track, playing, position, duration, motion, playbackRequested,
+                    onNext, artworkModifier, spotify, playing)
+            } else MiniPlayerRow(track, playing, position, duration, playbackRequested,
                 onOpen, onToggle, onNext, artworkModifier, row)
         }
     }
@@ -96,7 +96,7 @@ internal fun FloatingPlaybackDock(
                 Column(full, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (track != null) {
                         if (pill) PillPlayer(track, position, duration, playbackRequested, artworkModifier,
-                            onOpen, onToggle, onNext, onPrevious, full)
+                            onOpen, onToggle, onNext, onPrevious, full, height = navigationHeight, playing = playing)
                         else if (themedPlayer) UniqueDockSurface(ink, playerSurface = true) { player(full) }
                         else DockGlass(look, track.artwork, motion, playerSurface = true) { player(full) }
                     }
@@ -180,7 +180,7 @@ private fun DockGlass(
 }
 
 @Composable
-private fun MiniPlayerRow(track:Track,playing:Boolean,position:Long,duration:Long,motion:Boolean,
+private fun MiniPlayerRow(track:Track,playing:Boolean,position:Long,duration:Long,
     requested:Boolean,onOpen:()->Unit,onToggle:()->Unit,onNext:()->Unit,artworkModifier:Modifier,modifier:Modifier) {
     val c=LocalContentColor.current;val open by rememberUpdatedState(onOpen)
     val classic = LocalClassicInterface.current
@@ -198,13 +198,8 @@ private fun MiniPlayerRow(track:Track,playing:Boolean,position:Long,duration:Lon
             SongTitle(track.title, color = c, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 17.sp)
             Text(track.artist,color=c.copy(.78f),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=11.sp,lineHeight=14.sp)
             val progressBounds = Modifier.padding(top = 5.dp).fillMaxWidth(.82f).height(12.dp)
-            if (classic || ember) CompositionLocalProvider(
-                LocalPlayerControlsStyle provides LocalPlayerControlsStyle.current.copy(classicSlider = true),
-            ) {
-                MiniWaveProgress(position, duration, false, if (LocalDockColours.current.background != null) c else homeActionInk(), progressBounds)
-            } else {
-                MiniWaveProgress(position, duration, playing && motion, c, progressBounds)
-            }
+            val waveInk = if ((classic || ember) && LocalDockColours.current.background == null) homeActionInk() else c
+            MiniWaveProgress(position, duration, playing, waveInk, progressBounds)
         }
         val play = if (requested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
         val playLabel = if (requested) "Pause" else "Play"

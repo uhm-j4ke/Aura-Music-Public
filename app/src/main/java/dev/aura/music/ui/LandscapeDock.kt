@@ -71,6 +71,7 @@ internal fun LandscapeDock(
     progressVisible: ((Boolean) -> Unit)?, layout: DockLayout = DockLayout.Unified,
     rounded: Boolean = LocalUniqueInterface.current,
     pill: Boolean = false,
+    playing: Boolean = requested,
 ) {
     val active by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val timeout = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(
@@ -155,9 +156,9 @@ internal fun LandscapeDock(
                     val expand = { compact = false; interaction += 1 }
                     if (pill) {
                         PillPlayer(track, position, duration, requested, artwork, open, toggle, next, previous,
-                            Modifier.width(widths.player), compact, expansion, fullWidth, expand)
+                            Modifier.width(widths.player), compact, expansion, height, playing, fullWidth, expand)
                     } else Box(if (split) Modifier.uniqueDockGlass(ink, corner) else Modifier) {
-                        LandscapePlayer(track, position, duration, requested, compact, expansion, widths.player, fullWidth,
+                        LandscapePlayer(track, position, duration, requested, playing, compact, expansion, widths.player, fullWidth,
                             ink, tint, artwork, expand, open, toggle, next, previous)
                     }
                 }
@@ -168,7 +169,7 @@ internal fun LandscapeDock(
 
 @Composable
 private fun LandscapePlayer(
-    track: Track, position: Long, duration: Long, requested: Boolean, compact: Boolean,
+    track: Track, position: Long, duration: Long, requested: Boolean, playing: Boolean, compact: Boolean,
     expansion: Float, width: Dp, fullWidth: Dp, ink: Color, tint: Color, artwork: Modifier,
     expand: () -> Unit, open: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit,
 ) {
@@ -208,13 +209,8 @@ private fun LandscapePlayer(
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                     SongTitle(track.title, color = text, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 17.sp)
-                    if (duration > 0) {
-                        val fraction = (position.toFloat() / duration).coerceIn(0f, 1f)
-                        Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(4.dp).clip(CircleShape)
-                            .background(text.copy(.2f)).semantics {
-                                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-                            }) { Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(text)) }
-                    }
+                    if (duration > 0) MiniWaveProgress(position, duration, playing && !compact, text,
+                        Modifier.fillMaxWidth().padding(top = 2.dp).height(12.dp))
                 }
                 if (showControls) {
                     DockPlayButton(tint, requested, toggle)

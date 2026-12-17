@@ -35,7 +35,7 @@ internal fun PillPlayer(
     track: Track, position: Long, duration: Long, requested: Boolean, artwork: Modifier,
     open: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit,
     modifier: Modifier = Modifier, compact: Boolean = false, expansion: Float = 1f,
-    expandedWidth: Dp? = null, expand: () -> Unit = {},
+    height: Dp, playing: Boolean, expandedWidth: Dp? = null, expand: () -> Unit = {},
 ) {
     val ink = LocalContentColor.current
     val travel = LocalDockSurfaceTransition.current
@@ -46,10 +46,8 @@ internal fun PillPlayer(
     BoxWithConstraints(modifier) {
         val width = expandedWidth ?: maxWidth
         val wide = expandedWidth != null
-        val height = if (wide) 64.dp else (width / 4).coerceIn(72.dp, 92.dp)
-        val inset = height / 8
-        val diameter = height - inset * 2
-        val showNext = width >= 210.dp
+        val inset = if (wide) 8.dp else height / 8
+        val diameter = if (wide) 48.dp else height - inset * 2
         val showPlay = width >= 150.dp
         Box(Modifier.fillMaxWidth().height(height).then(travel).pillGlass(ink, height))
         Row(Modifier.fillMaxWidth().height(height).clip(CircleShape)
@@ -75,7 +73,7 @@ internal fun PillPlayer(
                 if (compact) contentDescription = "Mini-player, ${track.title}"
                 customActions = buildList {
                     add(CustomAccessibilityAction("Previous track") { previous(); true })
-                    if (compact || !showNext) add(CustomAccessibilityAction("Next track") { next(); true })
+                    add(CustomAccessibilityAction("Next track") { next(); true })
                     if (compact || !showPlay) add(CustomAccessibilityAction(if (requested) "Pause" else "Play") { toggle(); true })
                 }
             }
@@ -88,24 +86,13 @@ internal fun PillPlayer(
                     .graphicsLayer { alpha = ((expansion - .55f) / .45f).coerceIn(0f, 1f) },
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(horizontal = inset),
-                        verticalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 10.dp)) {
-                        SongTitle(track.title, color = ink, fontWeight = FontWeight.ExtraBold,
-                            fontSize = if (wide) 15.sp else 21.sp, lineHeight = if (wide) 18.sp else 25.sp)
-                        if (duration > 0L) {
-                            val progress = (position.toFloat() / duration).coerceIn(0f, 1f)
-                            Box(Modifier.fillMaxWidth().height(if (wide) 4.dp else 5.dp)
-                                .clip(CircleShape).background(ink.copy(.20f)).semantics {
-                                    contentDescription = "Playback position"
-                                    progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
-                                }) {
-                                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(ink))
-                            }
-                        }
+                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SongTitle(track.title, color = ink, fontWeight = FontWeight.Bold,
+                            fontSize = if (wide) 15.sp else 17.sp, lineHeight = if (wide) 18.sp else 21.sp)
+                        if (duration > 0L) MiniWaveProgress(position, duration, playing && !compact, ink,
+                            Modifier.fillMaxWidth().height(12.dp))
                     }
                     if (showPlay) PillPlayButton(diameter, requested, toggle)
-                    if (showNext) IconButton(next, Modifier.size(diameter)) {
-                        Icon(Icons.Rounded.SkipNext, "Next track", Modifier.size(diameter * .48f), tint = ink)
-                    }
                 }
             }
         }

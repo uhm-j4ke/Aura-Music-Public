@@ -38,6 +38,18 @@ class SongScrollEntranceTest {
             maxPercentDifference = .01),
     )
 
+    @Test fun songsExpandBehindTheDockBeforeTheyClearIt() {
+        val dock = 82.dp
+        val bottom = 411f - scrollRevealOcclusion(dock, wide = true).value
+        val top = 411f - dock.value
+        fun reveal(y: Float) = scrollSongReveal(unobscuredSongHeight(y, y + 56f, bottom), 56)
+        assertEquals(0f, reveal(bottom), 0f)
+        assertEquals(.5f, reveal(bottom - 25.2f), .01f)
+        assertEquals(1f, reveal(top), 0f)
+        assertEquals(0.dp, scrollRevealOcclusion(0.dp, true))
+        assertEquals(132.dp, scrollRevealOcclusion(160.dp, false))
+    }
+
     @Test fun openingIsBoundedAndTheScrollSwitchEnablesScrollMotion() {
         assertEquals(0f, scrollSongReveal(0f, 80), 0f)
         assertTrue(scrollSongReveal(24f, 80) < scrollSongReveal(48f, 80))

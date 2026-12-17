@@ -98,7 +98,7 @@ internal fun AnalyticsSettings(vm: MainViewModel, enabled: Boolean, appearance: 
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text("Save listening history", fontWeight = FontWeight.SemiBold)
-                Text("Listens are recorded on this device after five seconds of playback.",
+                Text("Saved on this device after 5 seconds.",
                     style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = enabled, onCheckedChange = { vm.set(LISTENING_HISTORY, it.toString()) })
@@ -108,7 +108,7 @@ internal fun AnalyticsSettings(vm: MainViewModel, enabled: Boolean, appearance: 
     if (confirmClear) AuraDialog(
         onDismissRequest = { confirmClear = false },
         title = { Text("Clear listening history?") },
-        text = { Text("This removes recorded plays and their weekly recaps from this device.") },
+        text = { Text("Deletes plays and weekly recaps from this device.") },
         confirmButton = { TextButton(onClick = { store.clear(); confirmClear = false }) { Text("Clear history") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
     )

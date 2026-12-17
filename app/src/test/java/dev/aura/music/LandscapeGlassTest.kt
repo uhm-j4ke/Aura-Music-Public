@@ -19,7 +19,12 @@ class LandscapeGlassTest {
         assertEquals(pill, restoreDockChoice(pill))
         assertEquals("Unified", dockChoice(pill + restoreDockChoice(old)))
         assertTrue(restoreDockChoice(emptyMap()).isEmpty())
-        for (choice in listOf("Auto", "Unified", "Split")) {
+        val legacy = mapOf(DOCK_LAYOUT_OVERRIDE to "Auto", DOCK_STYLE to "Theme", "interfaceStyle" to "Pulse")
+        assertEquals("Split", dockChoice(legacy))
+        assertEquals("Unified", dockChoice(legacy, wide = true))
+        assertEquals(DockStyle.Rounded, dockIconChoice(legacy))
+        assertEquals(DockStyle.Standard, dockIconChoice(legacy + ("interfaceStyle" to "Ember")))
+        for (choice in listOf("Unified", "Split")) {
             val selection = portableLibrarySettings(pill + dockChoiceSettings(choice))
             assertEquals(choice, dockChoice(selection))
             assertEquals("Rounded", selection[DOCK_STYLE])

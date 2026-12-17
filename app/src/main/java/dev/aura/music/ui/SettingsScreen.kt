@@ -67,7 +67,7 @@ internal enum class SettingsPage(val title: String, val icon: ImageVector) {
     About("About Aura", Icons.Rounded.Info),
     Interface("App interface", Icons.Rounded.Dashboard),
     Player("Player layout", Icons.Rounded.Album),
-    Theme("Theme", Icons.Rounded.DarkMode),
+    Theme("Light or dark", Icons.Rounded.DarkMode),
     AppIcon("App icon", Icons.Rounded.Apps),
     Background("Background", Icons.Rounded.Image),
     Dock("Dock", Icons.Rounded.Dock),
@@ -92,7 +92,7 @@ internal fun SettingsScreen(
             if (uri != null)
                 vm.task {
                     vm.graph.diagnostics.saveTo(exportContext, uri)
-                    vm.notify("Diagnostics saved. You can attach the file in chat.")
+                    vm.notify("Diagnostics saved.")
                 }
         }
     val p by vm.settings.collectAsStateWithLifecycle()
@@ -180,7 +180,7 @@ internal fun SettingsScreen(
                         onClick = {
                             vm.task {
                                 vm.graph.offline.clearStreaming()
-                                vm.notify("Temporary cache cleared. Offline downloads kept.")
+                                vm.notify("Cache cleared. Downloads kept.")
                             }
                         }
                     ) {
@@ -211,7 +211,7 @@ internal fun SettingsScreen(
                         vm.graph.youtube.disconnect()
                         vm.controller?.stop()
                         vm.refreshHome()
-                        vm.notify("YouTube account disconnected. Local playlists are kept.")
+                        vm.notify("YouTube disconnected. Local playlists kept.")
                     }
                 })
             }
@@ -227,7 +227,7 @@ internal fun SettingsScreen(
             title = { Text("Remove all offline downloads?") },
             text = {
                 Text(
-                    "Your playlists and local files are kept. Downloaded audio will need to be downloaded again."
+                    "You’ll need to download the music again. Playlists and local files are kept."
                 )
             },
             confirmButton = {
@@ -372,25 +372,13 @@ internal fun SettingsWindow(
 
 @Composable
 internal fun SettingsHub(open: (SettingsPage) -> Unit) {
-    SettingsPanel(spacing = 0.dp) {
-        settingsSections.take(4)
-            .forEachIndexed { index, entry ->
+    settingsSections.chunked(4).forEach { group ->
+        SettingsPanel(spacing = 0.dp) {
+            group.forEachIndexed { index, entry ->
                 if (index > 0) HorizontalDivider(color = LocalContentColor.current.copy(alpha = .12f))
                 SettingsLink(entry, null, open)
             }
-    }
-    SettingsPanel(spacing = 0.dp) {
-        settingsSections.drop(4)
-            .forEachIndexed { index, entry ->
-                if (index > 0) HorizontalDivider(color = LocalContentColor.current.copy(alpha = .12f))
-                val detail = when (entry) {
-                    SettingsPage.Accounts -> "YouTube Music and listening history"
-                    SettingsPage.Sources -> "Local music, links and backups"
-                    SettingsPage.Management -> "Battery use, engines and diagnostics"
-                    else -> null
-                }
-                SettingsLink(entry, detail, open)
-            }
+        }
     }
 }
 
@@ -498,13 +486,13 @@ internal fun ManagementSettings(
 ) {
     SettingsPanel {
         SettingToggle("Ultra low power", enabled,
-            summary = "Show only downloads in Library. Pause downloads and effects while music keeps playing.",
+            summary = "Downloads-only library. Pauses downloads and effects.",
             onChange = onPower)
     }
     engineSettings()
     SettingsPanel {
         Text("Diagnostics", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Playback logs include error codes and track IDs.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        Text("Logs include error codes and track IDs.", color = Muted, style = MaterialTheme.typography.bodyMedium)
         BrowseButton("Export diagnostics", onExport, style = BrowseButtonStyle.Tonal)
         BrowseButton("Clear diagnostics", onClear, style = BrowseButtonStyle.Text)
     }
@@ -536,8 +524,7 @@ internal fun DownloadSettings(
 @Composable
 internal fun SmartDownloadControls(p:Map<String,String>,status:SmartDownloadStatus,
     onChange:(Map<String,String>)->Unit,onClear:()->Unit) {
-    SettingToggle("Smart downloads", p["smartDownloads"] == "true",
-        summary = "Save songs you play often using your download settings.") {
+    SettingToggle("Smart downloads", p["smartDownloads"] == "true") {
         onChange(mapOf("smartDownloads" to it.toString()))
     }
     if (p["smartDownloads"] == "true") {
@@ -548,7 +535,7 @@ internal fun SmartDownloadControls(p:Map<String,String>,status:SmartDownloadStat
         SettingChoice("Automatic storage", listOf("250","500","1024","2048"),
             p["smartDownloadLimit"] ?: "1024", { "$it MB" }) { onChange(mapOf("smartDownloadLimit" to it)) }
     }
-    if (status.usedBytes > 0) Text("${status.usedBytes/1024/1024} MB saved automatically. Manual downloads and the current song are protected.",fontSize=14.sp,color=Muted)
+    if (status.usedBytes > 0) Text("${status.usedBytes/1024/1024} MB auto-downloaded. Manual downloads and the current song are kept.",fontSize=14.sp,color=Muted)
     status.message?.let{Text(it,fontSize=14.sp,color=Muted)}
     if (status.usedBytes > 0) TextButton(onClick=onClear){Text("Clear automatic downloads")}
 }
@@ -601,7 +588,7 @@ internal fun PlaybackSettings(p: Map<String, String>, set: (String, String) -> U
     SettingsPanel {
         Text("Streaming", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         SettingToggle("Data Saver", dataSaverEnabled(p),
-            summary = "Use less data for new audio streams. Open videos only when you choose Video.") {
+            summary = if (dataSaverEnabled(p)) "Lower streaming quality. Videos start manually." else null) {
             set(DATA_SAVER, it.toString())
         }
         AudioQualityChoice(AudioQualitySetting.Wifi, p, set)
@@ -609,13 +596,12 @@ internal fun PlaybackSettings(p: Map<String, String>, set: (String, String) -> U
     }
     SettingsPanel {
         Text("Between songs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        SettingToggle("Infinite playback", p["infinitePlayback"] == "true",
-            summary = "Continue with related tracks when the queue ends.") {
+        SettingToggle("Infinite playback", p["infinitePlayback"] == "true") {
             set("infinitePlayback", it.toString())
         }
         SettingChoice("Crossfade", crossfadeChoices.map(Int::toString), crossfadeSeconds(p).toString(),
             { if (it == "0") "Off" else "$it s" }) { set(CROSSFADE_SECONDS, it) }
-        Text("Album tracks stay gapless unless you edit the transition in a playlist.",
+        if (crossfadeSeconds(p) > 0) Text("Albums stay gapless unless a playlist transition overrides them.",
             style = MaterialTheme.typography.bodyMedium, color = Muted)
     }
 }
@@ -626,7 +612,7 @@ internal fun LyricsSettings(p: Map<String, String>, set: (String, String) -> Uni
     SettingChoice("Timing offset", listOf("-1000", "-500", "0", "500", "1000"), p["lyricOffset"] ?: "0",
         { "$it ms" }) { set("lyricOffset", it) }
     Text(
-        "Synced lyrics from LRCLIB, with YouTube Music as a fallback. Highlighting uses only supplied timestamps; plain lyrics remain unsynchronised.",
+        "Timing applies to synced lyrics only.",
         fontSize = 13.sp,
         color = MaterialTheme.colorScheme.onSurface.copy(.8f),
     )
@@ -642,17 +628,17 @@ internal fun SourcesSettings(onLocal: () -> Unit, onSource: () -> Unit, open: (S
 @Composable
 internal fun AboutSettings(queueSize: Int, trackCount: Int) = SettingsPanel {
     Text(
-        "Version ${dev.aura.music.BuildConfig.VERSION_NAME} • Android native",
+        "Version ${dev.aura.music.BuildConfig.VERSION_NAME}",
         fontWeight = FontWeight.Medium,
     )
     Text(
-        "An independent, Liner-inspired music player. ArchiveTune Core: GPL-3.0. Media3 / Compose / Room: Apache-2.0. Coil: Apache-2.0. Full licence texts and source revisions are included in the project.",
+        "ArchiveTune Core · GPL-3.0\nMedia3, Compose, Room and Coil · Apache-2.0",
         fontSize = 13.sp,
         color = MaterialTheme.colorScheme.onSurface.copy(.8f),
         modifier = Modifier.padding(vertical = 12.dp),
     )
     Text(
-        "Diagnostics: ${queueSize} queue entries • ${trackCount} cached tracks. Provider errors appear beside the affected feature.",
+        "$queueSize in queue · $trackCount cached tracks",
         fontSize = 12.sp,
     )
     Spacer(Modifier.height(40.dp))
@@ -664,8 +650,7 @@ internal fun YouTubeSettings(
 ) = SettingsPanel {
     Text(if (connected) name.ifBlank { "Connected" } else "Not connected")
     if (email.isNotBlank()) Text(email, fontSize = 12.sp)
-    Text("Use Google sign-in to connect your YouTube Music session.", fontSize = 13.sp)
-    TextButton(onClick = connect) { Text(if (connected) "Reconnect YouTube Music" else "Connect YouTube Music") }
-    if (connected) TextButton(onClick = disconnect) { Text("Disconnect YouTube Music") }
+    TextButton(onClick = connect) { Text(if (connected) "Reconnect" else "Connect with Google") }
+    if (connected) TextButton(onClick = disconnect) { Text("Disconnect") }
     notice?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
 }

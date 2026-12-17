@@ -45,8 +45,7 @@ internal fun PlaybackEngineSettings(experimentalFirst: Boolean, powerSave: Boole
     val scheme = MaterialTheme.colorScheme
     SettingsPanel {
         Text("Streaming engine", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        SettingToggle("Experimental engine first", experimentalFirst,
-            summary = "Change the order for new YouTube tracks.", onChange = onChange)
+        SettingToggle("Experimental engine first", experimentalFirst, onChange = onChange)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.matchParentSize()) {
@@ -92,12 +91,12 @@ internal fun MoriUpdateSettings(vm: MainViewModel, preferences: Map<String, Stri
                 try {
                     val latest = MoriUpdateChecker.latestRevision()
                     vm.graph.preferences.setAll(mapOf(MORI_CHECKED to now, MORI_DISCOVERED to latest))
-                    if (manual) status = if (latest == BUNDLED_MORI_REVISION) "Mori is up to date." else "A newer Mori revision is available."
+                    if (manual) status = if (latest == BUNDLED_MORI_REVISION) "Mori is up to date." else "Mori update available."
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (_: Exception) {
                     vm.graph.preferences.set(MORI_CHECKED, now)
-                    if (manual) status = "Couldn’t check for updates. Try again later."
+                    if (manual) status = "Couldn’t check for updates."
                 } finally {
                     checking = false
                 }
@@ -110,9 +109,8 @@ internal fun MoriUpdateSettings(vm: MainViewModel, preferences: Map<String, Stri
         if (System.currentTimeMillis() - last !in 0 until TimeUnit.DAYS.toMillis(1)) check(false)
     }
     SettingsPanel {
-        Text("Mori updates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (status != null) Text(status.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-        BrowseButton(if (checking) "Checking Mori updates…" else "Check for Mori updates", { check(true) },
+        BrowseButton(if (checking) "Checking…" else "Check for Mori updates", { check(true) },
             style = BrowseButtonStyle.Tonal)
     }
     if (active && revision != null && revision != dismissed && revision != preferences[MORI_DISMISSED]) {
@@ -122,8 +120,8 @@ internal fun MoriUpdateSettings(vm: MainViewModel, preferences: Map<String, Stri
         }
         AuraDialog(
             onDismissRequest = dismiss,
-            title = { Text("New version of Mori detected") },
-            text = { Text("Mori ${revision.take(8)} is available upstream. It needs to be included in a signed Aura update before you can install it.") },
+            title = { Text("Mori update available") },
+            text = { Text("Mori ${revision.take(8)} requires a signed Aura update.") },
             confirmButton = { TextButton(onClick = dismiss) { Text("OK") } },
         )
     }

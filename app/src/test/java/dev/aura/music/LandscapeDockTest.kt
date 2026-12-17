@@ -124,7 +124,7 @@ class LandscapeDockTest {
                                     assertEquals(name, active && themed && !wide && !pill, has("Previous track"))
                                     assertEquals(name, active, has("Pause"))
                                     if (active && pill) {
-                                        assertTrue(name, has("Next track"))
+                                        assertFalse(name, has("Next track"))
                                         assertTrue(name, has("Playback position"))
                                         assertFalse(name, find(root.semanticsOwner.unmergedRootSemanticsNode) {
                                             it.config.getOrNull(SemanticsProperties.Text)?.any { label -> label.text == song.artist } == true

@@ -380,24 +380,21 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLayeredWave(
 
 @Composable
 internal fun MiniWaveProgress(position: Long, duration: Long, moving: Boolean, ink: Color, modifier: Modifier) {
-    val materialWave = LocalPlayerControlsStyle.current.materialWave
-    val classic = LocalPlayerControlsStyle.current.classicSlider
     var phase by remember { mutableFloatStateOf(0f) }
     val progress = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-    val waveMotion = moving && progress > 0f && !classic && LocalNavigationActive.current &&
-        LocalAppMotion.current?.continuous != false
+    val waveMotion = moving && progress > 0f && LocalNavigationActive.current &&
+        LocalInterfaceMotion.current && LocalAppMotion.current?.continuous != false
     LaunchedEffect(waveMotion) {
         while (waveMotion && isActive) {
-            delay(66)
-            phase = (android.os.SystemClock.elapsedRealtime() % 5000L) / 5000f * (2*PI).toFloat()
+            delay(50)
+            phase = (android.os.SystemClock.elapsedRealtime() % 1800L) / 1800f * (2 * PI).toFloat()
         }
     }
     Canvas(modifier.semantics {
+        contentDescription = "Playback position"
         progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
     }) {
-        if (classic) drawClassicTrack(progress,ink,true)
-        else if (materialWave) drawMaterialWave(progress, phase, moving, ink, true)
-        else drawLayeredWave(progress, phase, moving, ink, true)
+        drawMaterialWave(progress, phase, moving, ink, true)
     }
 }
 

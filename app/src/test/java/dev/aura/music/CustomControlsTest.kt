@@ -84,19 +84,23 @@ class CustomControlsTest {
                 fun hitBox(label: String) = generateSequence(control(label)) { it.parent }
                     .first { SemanticsActions.OnClick in it.config }.boundsInRoot
                 val play = hitBox("Play")
-                val skip = hitBox("Next track")
+                assertTrue(runCatching { control("Next track") }.isFailure)
+                val progress = control("Playback position").boundsInRoot
                 assertEquals(play.height, play.width, 1f)
-                assertTrue(play.right <= skip.left + 1f)
+                assertTrue("Play must sit at the right edge", play.center.x > view.width * .84f)
+                assertTrue("Title and wave have room", progress.width > view.width * .55f)
+                assertTrue(progress.right <= play.left)
                 assertTrue(play.width >= 48 * view.resources.displayMetrics.density)
                 assertEquals(.12f, control("Playback position").config[SemanticsProperties.ProgressBarRangeInfo].current, .001f)
                 tap("Play")
                 assertTrue(playing)
                 tap("Pause")
                 assertFalse(playing)
-                tap("Next track")
-                assertEquals(1, skips)
                 val start = Offset(view.width * .24f, play.center.y)
-                touch(start, Offset(view.width * .55f, play.center.y))
+                val end = Offset(view.width * .60f, play.center.y)
+                touch(end, start)
+                assertEquals(1, skips)
+                touch(start, end)
                 assertEquals(1, previous)
                 assertEquals(0, opens)
                 touch(start)
@@ -142,7 +146,9 @@ class CustomControlsTest {
             }
             LaunchedEffect(Unit) {
                 delay(500)
-                for (choice in listOf("Unified", "Split", "Auto")) {
+                assertTrue(runCatching { control("Auto") }.isFailure)
+                assertTrue(runCatching { control("Theme") }.isFailure)
+                for (choice in listOf("Unified", "Split")) {
                     tap(choice)
                     assertEquals(original + mapOf(DOCK_LAYOUT_OVERRIDE to choice, PILL_PLAYER to "false"), prefs)
                     assertEquals(if (choice == "Unified") DockLayout.Unified else DockLayout.Split, effectiveDockLayout(prefs))
@@ -169,12 +175,12 @@ class CustomControlsTest {
             }
             LaunchedEffect(Unit) {
                 delay(500)
-                for (style in listOf(DockStyle.Rounded, DockStyle.Standard, DockStyle.Theme)) {
+                for (style in listOf(DockStyle.Rounded, DockStyle.Standard)) {
                     tap(style.name)
                     assertEquals(original + (DOCK_STYLE to style.name), prefs)
                     assertEquals(style, DockStyle.from(prefs))
                     assertEquals(DockLayout.Unified, effectiveDockLayout(prefs))
-                    for (option in DockStyle.entries) {
+                    for (option in listOf(DockStyle.Standard, DockStyle.Rounded)) {
                         val selected = generateSequence(control(option.name)) { it.parent }
                             .firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.Selected) }
                         assertEquals("Selected style after tapping $style", option == style, selected)
@@ -184,7 +190,7 @@ class CustomControlsTest {
             }
         }
         paparazzi.gif(view, name = "dock-style", start = 0, end = 2300, fps = 10)
-        assertTrue("All three style choices were tapped", checked)
+        assertTrue("Both icon styles were tapped", checked)
     }
 
     @Test fun queueHeaderAndTrackMenusOnlyCaptureWhileOpen() {

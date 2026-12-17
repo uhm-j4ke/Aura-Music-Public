@@ -16,8 +16,11 @@ import androidx.compose.ui.unit.*
 import dev.aura.music.data.Track
 
 // Keep the original keys so existing installations and backups retain their choices.
-internal fun dockChoice(prefs: Map<String, String>) =
-    if (prefs[PILL_PLAYER] == "true") "Pill" else fixedDockLayout(prefs)?.name ?: "Auto"
+internal fun dockChoice(prefs: Map<String, String>, wide: Boolean = false) =
+    if (prefs[PILL_PLAYER] == "true") "Pill" else effectiveDockLayout(prefs, wide).name
+
+internal fun dockIconChoice(prefs: Map<String, String>) =
+    if (DockStyle.from(prefs).rounded(InterfaceStyle.from(prefs["interfaceStyle"]))) DockStyle.Rounded else DockStyle.Standard
 
 internal fun dockChoiceSettings(choice: String) = if (choice == "Pill") mapOf(PILL_PLAYER to "true")
     else mapOf(PILL_PLAYER to "false", DOCK_LAYOUT_OVERRIDE to choice)
@@ -30,20 +33,20 @@ internal fun restoreDockChoice(settings: Map<String, String>) =
 internal fun DockSettings(
     prefs: Map<String, String>, track: Track?, set: (Map<String, String>) -> Unit,
 ) {
-    val choice = dockChoice(prefs)
-    val style = DockStyle.from(prefs)
+    val window = LocalConfiguration.current
+    val choice = dockChoice(prefs, wideBrowseWindow(window.screenWidthDp, window.screenHeightDp))
+    val style = dockIconChoice(prefs)
     SettingsPanel {
         Text("Layout", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        ChoiceStrip("Layout", listOf("Auto", "Unified", "Split", "Pill"), choice,
+        ChoiceStrip("Layout", listOf("Unified", "Split", "Pill"), choice,
             { set(dockChoiceSettings(it)) })
         DockPreview(prefs, track)
         Text("Navigation icons", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        ChoiceStrip("Navigation icons", DockStyle.entries.map { it.name }, style.name,
+        ChoiceStrip("Navigation icons", listOf(DockStyle.Rounded.name, DockStyle.Standard.name), style.name,
             { set(mapOf(DOCK_STYLE to it)) })
     }
     SettingsPanel(spacing = 2.dp) {
         Text("Minimise after 10 seconds", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Tap the cover to bring the controls back.", style = MaterialTheme.typography.bodyMedium, color = Muted)
         SettingToggle("Phone portrait", prefs["dockMinimised"] == "true") {
             set(mapOf("dockMinimised" to it.toString()))
         }
@@ -52,16 +55,16 @@ internal fun DockSettings(
         }
     }
     val inactive = when {
-        !liveDockBlurSupported() -> "Requires Android 12 or later."
-        glassEnabled(prefs, true) -> "Liquid Glass is using its own blur."
-        parseColour(prefs[DOCK_COLOUR]) != null -> "Your dock uses a solid colour."
+        !liveDockBlurSupported() -> "Android 12+ required"
+        glassEnabled(prefs, true) -> "Liquid Glass active"
+        parseColour(prefs[DOCK_COLOUR]) != null -> "Solid dock colour"
         prefs["effects"] == "Lite" || LocalAppMotion.current?.dockFrost == false ->
-            "Live blur is paused by motion or power settings."
+            "Paused by motion or power settings"
         else -> null
     }
     SettingsPanel {
         SettingToggle("Vibrant dock blur", prefs[VIBRANT_DOCK_BLUR] == "true",
-            summary = inactive ?: "Boost colours behind the dock.", enabled = inactive == null) {
+            summary = inactive, enabled = inactive == null) {
             set(mapOf(VIBRANT_DOCK_BLUR to it.toString()))
         }
     }
