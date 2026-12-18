@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -54,12 +55,52 @@ internal fun SettingsHeading(title: String) {
         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 }
 
+private val LocalStackValues = staticCompositionLocalOf { false }
+private object ControlRow
+internal fun Modifier.settingsRow() = layoutId(ControlRow)
+
+/** Size peers in a single layout pass. A slider, chart or help panel keeps its natural height.
+ * A wrapped label grows the entire button group without shrinking the font or clipping text. */
+@Composable
+internal fun SettingsRows(
+    modifier: Modifier = Modifier, columns: Int = 1, gap: Dp = 3.dp,
+    content: @Composable () -> Unit,
+) {
+    Layout(content, modifier.fillMaxWidth()) { children, constraints ->
+        val width = constraints.maxWidth
+        val spacing = gap.roundToPx()
+        val cell = (width - (columns - 1) * spacing) / columns
+        val peers = children.filter { it.layoutId == ControlRow }
+        val height = if (peers.size > 1) peers.maxOf { it.minIntrinsicHeight(cell) } else 0
+        val items = children.mapIndexed { index, child ->
+            val extra = if (index % columns == columns - 1) width - (cell + spacing) * columns + spacing else 0
+            val w = cell + extra
+            child.measure(Constraints(minWidth = w, maxWidth = w,
+                minHeight = if (child.layoutId == ControlRow) height else 0))
+        }
+        val rows = items.chunked(columns)
+        val heights = rows.map { row -> row.maxOf { it.height } }
+        val total = heights.sum() + (rows.size - 1).coerceAtLeast(0) * spacing
+        layout(width, total) {
+            var y = 0
+            rows.forEachIndexed { index, row ->
+                row.forEachIndexed { col, item -> item.placeRelative(col * (cell + spacing), y) }
+                y += heights[index] + spacing
+            }
+        }
+    }
+}
+
 @Composable
 internal fun SettingsGroup(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (title != null) SettingsHeading(title)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)),
-            verticalArrangement = Arrangement.spacedBy(3.dp), content = content)
+        val scope = this
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            CompositionLocalProvider(LocalStackValues provides (maxWidth < 302.dp * LocalDensity.current.fontScale)) {
+                SettingsRows(Modifier.clip(RoundedCornerShape(24.dp))) { scope.content() }
+            }
+        }
     }
 }
 
@@ -85,7 +126,7 @@ private fun SettingsControl(
     val text = if (destructive && !scheme.error.needsDockOutline(fill)) scheme.error else ink
     val visible = if (enabled) 1f else .62f
     CompositionLocalProvider(LocalContentColor provides ink.copy(alpha = visible)) {
-        Row(Modifier.fillMaxWidth().scrollEntrance(title).pulseSectionButton()
+        Row(Modifier.settingsRow().fillMaxWidth().scrollEntrance(title).pulseSectionButton()
             .clip(RoundedCornerShape(if (highlighted) 26.dp else 6.dp)).background(fill)
             .then(modifier).heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -133,8 +174,8 @@ internal fun SettingChoice(
     format: (String) -> String = { it }, change: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    BoxWithConstraints {
-        val stack = maxWidth < 302.dp * LocalDensity.current.fontScale
+    Box(Modifier.settingsRow(), propagateMinConstraints = true) {
+        val stack = LocalStackValues.current
         val value = format(selected)
         SettingsControl(label, value.takeIf { stack }, icon, Modifier.clickable(role = Role.Button) { open = true }) {
             if (!stack) Text(value, Modifier.background(LocalContentColor.current.copy(.08f), CircleShape)
@@ -157,23 +198,19 @@ internal fun SettingsOptions(options: List<String>, selected: String, onSelect: 
     BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
         val oneLine = maxWidth >= (options.size * 76).dp * LocalDensity.current.fontScale
         val count = if (oneLine) options.size else if (maxWidth >= 184.dp * LocalDensity.current.fontScale) 2 else 1
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            options.chunked(count).forEach { row ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    row.forEachIndexed { index, choice ->
-                        val active = selected == choice
-                        val fill = if (active) scheme.primary else scheme.surfaceContainer
-                        val start = if (index == 0 || active) 26.dp else 7.dp
-                        val end = if (index == row.lastIndex || active) 26.dp else 7.dp
-                        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(start, end, end, start)).background(fill)
-                            .selectable(active, role = Role.RadioButton) { onSelect(choice) }
-                            .heightIn(min = 50.dp).padding(horizontal = 5.dp, vertical = 9.dp),
-                            contentAlignment = Alignment.Center) {
-                            Text(choice, color = fill.readableInk(), style = MaterialTheme.typography.labelLarge,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
-                        }
-                    }
+        SettingsRows(columns = count, gap = 4.dp) {
+            options.forEachIndexed { index, choice ->
+                val active = selected == choice
+                val fill = if (active) scheme.primary else scheme.surfaceContainer
+                val start = if (index % count == 0 || active) 26.dp else 7.dp
+                val end = if ((index + 1) % count == 0 || index == options.lastIndex || active) 26.dp else 7.dp
+                Box(Modifier.settingsRow().clip(RoundedCornerShape(start, end, end, start)).background(fill)
+                    .selectable(active, role = Role.RadioButton) { onSelect(choice) }
+                    .heightIn(min = 50.dp).padding(horizontal = 5.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(choice, color = fill.readableInk(), style = MaterialTheme.typography.labelLarge,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                 }
             }
         }

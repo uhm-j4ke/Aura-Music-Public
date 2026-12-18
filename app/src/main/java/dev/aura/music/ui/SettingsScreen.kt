@@ -377,7 +377,7 @@ internal fun SettingsHub(open: (SettingsPage) -> Unit) {
 
 @Composable
 internal fun SettingsLinks(vararg pages: Pair<SettingsPage, String?>, open: (SettingsPage) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    SettingsRows {
         pages.forEachIndexed { index, (page, summary) ->
             SettingsLinkRow(page, summary, open, settingsLinkShape(index == 0, index == pages.lastIndex))
         }
@@ -393,7 +393,7 @@ private fun SettingsLinkRow(
     val tile = Modifier.clip(shape).background(scheme.surfaceContainer)
     val iconFill = lerp(scheme.surfaceContainer, scheme.primary, .14f)
     Row(
-        Modifier.fillMaxWidth().scrollEntrance(page.name).pulseSectionButton(page.ordinal.coerceAtMost(LIST_ENTRANCE_SLOTS - 1))
+        Modifier.settingsRow().fillMaxWidth().scrollEntrance(page.name).pulseSectionButton(page.ordinal.coerceAtMost(LIST_ENTRANCE_SLOTS - 1))
             .then(tile).styledClickable { open(page) }
             .heightIn(min = 60.dp)
             .padding(vertical = 9.dp, horizontal = 14.dp),

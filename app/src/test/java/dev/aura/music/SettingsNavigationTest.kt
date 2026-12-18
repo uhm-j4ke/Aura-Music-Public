@@ -4,6 +4,9 @@ import android.content.res.Configuration
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -48,6 +51,41 @@ class SettingsNavigationTest {
         assertEquals(listOf("Home", "Appearance", "Dock"), settingsRailPath(SettingsPage.Home, SettingsPage.Dock))
         assertEquals(listOf("Accounts", "YouTube"), settingsRailPath(SettingsPage.Accounts, SettingsPage.YouTube))
         assertEquals(listOf("Management", "LowEnergy"), settingsRailPath(SettingsPage.Management, SettingsPage.LowEnergy))
+    }
+
+    @Test fun wrappedOptionsAndSwitchesHaveEqualTouchHeights() {
+        for (scale in listOf(1f, 1.5f)) {
+            var checked = false
+            paparazzi.snapshot("group-heights-$scale") {
+                val tree = LocalView.current as RootForTest
+                CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(1f, scale)) {
+                    Column(Modifier.width(286.dp).drawWithContent {
+                        drawContent()
+                        fun find(node: SemanticsNode, label: String): SemanticsNode? {
+                            if (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true) return node
+                            return node.children.firstNotNullOfOrNull { find(it, label) }
+                        }
+                        fun height(label: String): Int {
+                            val text = requireNotNull(find(tree.semanticsOwner.unmergedRootSemanticsNode, label))
+                            val button = generateSequence(text) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                            assertTrue(label, button.size.height >= 48)
+                            return button.size.height
+                        }
+                        assertEquals(height("Phone portrait"), height("Landscape and tablets"))
+                        assertEquals(height("Match appearance"), height("Quick"))
+                        assertEquals(height("Smooth"), height("Quick"))
+                        checked = true
+                    }) {
+                        SettingsGroup {
+                            SettingToggle("Phone portrait", false, icon = SettingsPage.Interface.icon) {}
+                            SettingToggle("Landscape and tablets", true, icon = SettingsPage.Dock.icon) {}
+                        }
+                        SettingsOptions(listOf("Match appearance", "Springy", "Smooth", "Quick"), "Quick") {}
+                    }
+                }
+            }
+            assertTrue(checked)
+        }
     }
 
     @Test fun settingsFitShortLandscapeAndPortraitTabletAtLargeText() {

@@ -45,7 +45,7 @@ internal fun BackgroundSettings(
         PrismWallpapers(active, choose)
     }
     val app: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        SettingsRows(Modifier.selectableGroup()) {
             SettingsHeading("App background")
             val modes = AppBackground.entries.filter { it.wallpaper == null }
             modes.forEachIndexed { index, mode ->
@@ -64,7 +64,7 @@ internal fun BackgroundSettings(
         val layout = PlayerLayout.from(prefs["playerLayout"])
         val selected = PlayerBackground.selected(prefs)
         val options = PlayerBackground.options(layout)
-        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        SettingsRows(Modifier.selectableGroup()) {
             SettingsHeading("Now Playing")
             options.forEachIndexed { index, mode ->
                 val icon = when (mode) {
@@ -97,7 +97,7 @@ internal fun BackgroundSettings(
             player()
         }
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    SettingsRows {
         SettingsHeading("Dock colours")
         BackgroundRow("Dock background", Icons.Rounded.ViewAgenda, first = true,
             edit = true, colour = prefs[DOCK_COLOUR]) { editing = DOCK_COLOUR }
@@ -168,7 +168,7 @@ private fun BackgroundRow(
     val action = if (edit) Modifier.clickable(role = Role.Button, onClick = click)
         .semantics { if (selected) this.selected = true }
         else Modifier.selectable(selected, role = Role.RadioButton, onClick = click)
-    Row(Modifier.fillMaxWidth().clip(shape).background(fill).then(action)
+    Row(Modifier.settingsRow().fillMaxWidth().clip(shape).background(fill).then(action)
         .heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (swatch == null) Icon(icon, null, Modifier.size(23.dp), tint = ink)

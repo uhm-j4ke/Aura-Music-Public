@@ -132,7 +132,7 @@ internal fun LauncherIconChoices(selected: LauncherIcon, enabled: Boolean = true
                 val scheme = MaterialTheme.colorScheme
                 val fill = if (checked) scheme.primary else scheme.surfaceContainer
                 val ink = fill.readableInk()
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(if (checked) 26.dp else 6.dp))
+                Row(Modifier.settingsRow().fillMaxWidth().clip(RoundedCornerShape(if (checked) 26.dp else 6.dp))
                     .background(fill).selectable(checked, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(icon) })
                     .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
