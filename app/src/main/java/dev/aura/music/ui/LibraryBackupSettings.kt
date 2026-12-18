@@ -87,19 +87,17 @@ internal fun RestoreLibraryDialog(
 
 @Composable
 internal fun BackupSettings(busy: Boolean, export: () -> Unit, restore: () -> Unit) {
-    SettingsPanel {
-        Text("Backs up playlists, likes and settings. Audio files are excluded.", color = Muted)
-        TextButton(onClick = export, enabled = !busy) {
-            Icon(Icons.Rounded.FileDownload, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Export library backup")
+    SettingsPair(first = {
+        SettingsPanel {
+            Icon(Icons.Rounded.LibraryMusic, null, Modifier.size(34.dp))
+            Text("Backs up playlists, likes and settings. Audio files are excluded.",
+                style = MaterialTheme.typography.bodyMedium)
         }
-        TextButton(onClick = restore,
-            enabled = !busy) {
-            Icon(Icons.Rounded.FileUpload, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Restore from backup")
+    }, second = {
+        SettingsGroup {
+            SettingsGroupRow(Icons.Rounded.FileDownload, "Export library backup", enabled = !busy, onClick = export)
+            SettingsGroupRow(Icons.Rounded.FileUpload, "Restore from backup", enabled = !busy, onClick = restore)
         }
         if (busy) AuraProgressBar(Modifier.fillMaxWidth())
-    }
+    })
 }

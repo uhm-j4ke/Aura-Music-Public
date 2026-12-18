@@ -153,6 +153,38 @@ class LandscapeDockTest {
         }
     }
 
+    @Test fun floatingPlayerCountsOnlyIdleTimeOutsideTheMenu() {
+        var checked = false
+        var toggles = 0
+        view = ComposeView(paparazzi.context)
+        view.setContent {
+            Fixture(false) {
+                val look = appInterfaceLook(InterfaceStyle.Pulse, null, false, false)
+                FloatingPlaybackDock(song, true, 59000L, song.duration, "Home", look, false,
+                    {}, {}, { toggles++ }, {}, Modifier.align(Alignment.BottomCenter),
+                    minimise = true, layout = DockLayout.Floating)
+                LaunchedEffect(Unit) {
+                    delay(500)
+                    tap(control("Expand mini-player").boundsInRoot.center)
+                    delay(2000)
+                    tap(control("Pause").boundsInRoot.center)
+                    delay(9000)
+                    assertEquals(1, toggles)
+                    tap(control("Show navigation").boundsInRoot.center)
+                    delay(11000)
+                    tap(control("Library").boundsInRoot.center)
+                    delay(9000)
+                    assertTrue(control("Collapse mini-player").boundsInRoot.width > 0)
+                    delay(1700)
+                    assertTrue(control("Expand mini-player").boundsInRoot.width > 0)
+                    checked = true
+                }
+            }
+        }
+        paparazzi.gif(view, name = "floating-idle", start = 0, end = 35000, fps = 4)
+        assertTrue(checked)
+    }
+
     @Test fun controlsResetIdleThenArtworkRestoresPlayer() = dockRoundTrip(false, DockLayout.Unified)
     @Test fun unifiedDockCentresArtworkInRtl() = dockRoundTrip(true, DockLayout.Unified)
     @Test fun splitDockCentresArtworkInLtr() = dockRoundTrip(false, DockLayout.Split)

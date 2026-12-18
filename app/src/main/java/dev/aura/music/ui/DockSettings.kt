@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,24 +42,6 @@ internal fun DockSettings(
     val window = LocalConfiguration.current
     val choice = dockChoice(prefs, wideBrowseWindow(window.screenWidthDp, window.screenHeightDp))
     val style = dockIconChoice(prefs)
-    SettingsPanel {
-        Text("Layout", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        ChoiceStrip("Layout", listOf("Unified", "Split", "Pill", "Floating"), choice,
-            { set(dockChoiceSettings(it)) })
-        DockPreview(prefs, track)
-        Text("Navigation icons", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        ChoiceStrip("Navigation icons", listOf(DockStyle.Rounded.name, DockStyle.Standard.name), style.name,
-            { set(mapOf(DOCK_STYLE to it)) })
-    }
-    SettingsPanel(spacing = 2.dp) {
-        Text("Minimise after 10 seconds", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        SettingToggle("Phone portrait", minimiseDock(prefs, false)) {
-            set(mapOf("dockMinimised" to it.toString()))
-        }
-        SettingToggle("Landscape and tablets", minimiseDock(prefs, true)) {
-            set(mapOf(LANDSCAPE_MINIMISE to it.toString()))
-        }
-    }
     val inactive = when {
         !liveDockBlurSupported() -> "Android 12+ required"
         glassEnabled(prefs, true) -> "Liquid Glass active"
@@ -66,12 +50,30 @@ internal fun DockSettings(
             "Paused by motion or power settings"
         else -> null
     }
-    SettingsPanel {
-        SettingToggle("Vibrant dock blur", prefs[VIBRANT_DOCK_BLUR] == "true",
-            summary = inactive, enabled = inactive == null) {
-            set(mapOf(VIBRANT_DOCK_BLUR to it.toString()))
+    SettingsPair(first = {
+        SettingsHeading("Layout")
+        SettingsOptions(listOf("Unified", "Split", "Pill", "Floating"), choice) { set(dockChoiceSettings(it)) }
+        DockPreview(prefs, track)
+        SettingsHeading("Navigation icons")
+        SettingsOptions(listOf(DockStyle.Rounded.name, DockStyle.Standard.name), style.name) {
+            set(mapOf(DOCK_STYLE to it))
         }
-    }
+    }, second = {
+        SettingsGroup("Minimise after 10 seconds") {
+            SettingToggle("Phone portrait", minimiseDock(prefs, false), icon = Icons.Rounded.PhoneAndroid) {
+                set(mapOf("dockMinimised" to it.toString()))
+            }
+            SettingToggle("Landscape and tablets", minimiseDock(prefs, true), icon = Icons.Rounded.TabletMac) {
+                set(mapOf(LANDSCAPE_MINIMISE to it.toString()))
+            }
+        }
+        SettingsGroup {
+            SettingToggle("Vibrant dock blur", prefs[VIBRANT_DOCK_BLUR] == "true",
+                summary = inactive, enabled = inactive == null, icon = Icons.Rounded.BlurOn) {
+                set(mapOf(VIBRANT_DOCK_BLUR to it.toString()))
+            }
+        }
+    })
 }
 
 /** Render the same controls at a fixed scale, so layout changes never move the settings below. */

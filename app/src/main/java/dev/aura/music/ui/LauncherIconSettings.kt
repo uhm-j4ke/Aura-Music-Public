@@ -124,28 +124,29 @@ internal const val LAUNCHER_PREVIEW_SCALE = (108f / 72f) * .82f
 @Composable
 internal fun LauncherIconChoices(selected: LauncherIcon, enabled: Boolean = true, onSelect: (LauncherIcon) -> Unit) {
     val markSize = 54.dp * LAUNCHER_PREVIEW_SCALE
-    SettingsPanel {
-        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            LauncherIcon.entries.forEach { icon ->
-                val shape = RoundedCornerShape(17.dp)
+    val icons = LauncherIcon.entries
+    val choices: @Composable (List<LauncherIcon>) -> Unit = { group ->
+        SettingsGroup {
+            group.forEach { icon ->
                 val checked = selected == icon
-                val ink = LocalContentColor.current
-                Row(
-                    Modifier.fillMaxWidth().clip(shape)
-                        .background(ink.copy(alpha = if (checked) .10f else .025f))
-                        .selectable(checked, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(icon) })
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(15.dp),
-                ) {
+                val scheme = MaterialTheme.colorScheme
+                val fill = if (checked) scheme.primary else scheme.surfaceContainer
+                val ink = fill.readableInk()
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(if (checked) 26.dp else 6.dp))
+                    .background(fill).selectable(checked, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(icon) })
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(54.dp).clip(RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
                         Image(painterResource(icon.background), null, Modifier.matchParentSize())
                         Image(painterResource(icon.foreground), null, Modifier.requiredSize(markSize))
                     }
-                    SingleLineLabel(icon.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    if (checked) Icon(Icons.Rounded.Check, null)
+                    Text(icon.name, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.titleMedium)
+                    if (checked) Icon(Icons.Rounded.Check, null, tint = ink)
                 }
             }
         }
+    }
+    Box(Modifier.fillMaxWidth().selectableGroup()) {
+        SettingsPair(first = { choices(icons.take(2)) }, second = { choices(icons.drop(2)) }, minimum = 220.dp)
     }
 }

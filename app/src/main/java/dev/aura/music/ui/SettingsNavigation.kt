@@ -3,9 +3,10 @@ package dev.aura.music.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -16,22 +17,39 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal val LocalSettingsSplit = staticCompositionLocalOf { false }
 
-internal val settingsSections = listOf(
-    SettingsPage.Appearance, SettingsPage.Playback, SettingsPage.Downloads, SettingsPage.Lyrics,
-    SettingsPage.Accounts, SettingsPage.Sources, SettingsPage.Management, SettingsPage.About,
+internal val settingsNavigationGroups = listOf(
+    listOf(SettingsPage.Appearance, SettingsPage.Playback, SettingsPage.Downloads, SettingsPage.Lyrics),
+    listOf(SettingsPage.Accounts, SettingsPage.Sources),
+    listOf(SettingsPage.Management, SettingsPage.About),
 )
+internal val settingsSections = settingsNavigationGroups.flatten()
+
+internal fun settingsLinkShape(first: Boolean, last: Boolean): RoundedCornerShape {
+    val top = if (first) 24.dp else 6.dp
+    val bottom = if (last) 24.dp else 6.dp
+    return RoundedCornerShape(top, top, bottom, bottom)
+}
+
+@Composable
+internal fun SettingsBackButton(back: () -> Unit) {
+    val container = MaterialTheme.colorScheme.surfaceContainer
+    PulseIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", back,
+        modifier = Modifier.size(48.dp).padding(3.dp), container = container,
+        ink = container.readableInk(), corner = 17.dp)
+}
 
 internal val settingsChildren = mapOf(
     SettingsPage.Appearance to listOf(SettingsPage.Interface, SettingsPage.Player, SettingsPage.Dock,
@@ -73,51 +91,75 @@ internal fun SettingsRail(page: SettingsPage, width: Dp, back: () -> Unit, open:
     val height = LocalConfiguration.current.screenHeightDp
     val index = items.indexOf(selected)
     val fontScale = LocalDensity.current.fontScale
-    val visibleRows = ((height - 112) / (51 * fontScale.coerceAtLeast(1f))).toInt().coerceAtLeast(1)
+    val visibleRows = ((height - 112) / (55 * fontScale.coerceAtLeast(1f))).toInt().coerceAtLeast(1)
     val state = rememberLazyListState(initialFirstVisibleItemIndex =
         if (index < visibleRows) 0 else (index - minOf(2, visibleRows - 1)).coerceAtLeast(0))
     LaunchedEffect(items, selected, height, width, fontScale) {
-        val info = state.layoutInfo
-        if (index >= 0 && info.visibleItemsInfo.none {
-                it.index == index && it.offset >= 0 && it.offset + it.size <= info.viewportEndOffset
-            }) state.scrollToItem((index - 1).coerceAtLeast(0))
-    }
-    val ink = LocalContentColor.current
-    val compact = width.value < 208 * fontScale
-    Column(Modifier.width(width).fillMaxHeight().background(ink.copy(alpha = .035f))) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Text("Settings", Modifier.weight(1f).semantics { heading() },
-                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold)
+        fun visible() = state.layoutInfo.run {
+            visibleItemsInfo.any { it.index == index && it.offset >= 0 && it.offset + it.size <= viewportEndOffset }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = state,
-            contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 12.dp),
+        if (index >= 0 && !visible()) {
+            state.scrollToItem((index - 1).coerceAtLeast(0))
+            // On a short display the previous, wrapped label can occupy most of the rail.
+            if (!visible()) state.scrollToItem(index)
+        }
+    }
+    val compact = width.value < 225 * fontScale
+    val showIcons = width.value >= 172 * fontScale.coerceAtLeast(1f)
+    val gutter = if (compact) 6.dp else 10.dp
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.width(width).fillMaxHeight()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = gutter),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            SettingsBackButton(back)
+            Box(Modifier.weight(1f).semantics { heading() }) {
+                if (compact) ProvideTextStyle(MaterialTheme.typography.titleMedium) {
+                    ActionLabel("Settings", FontWeight.ExtraBold)
+                } else Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().selectableGroup(), state = state,
+            contentPadding = PaddingValues(start = gutter, end = gutter, top = 4.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            items(items, key = { it.name }) { item ->
+            itemsIndexed(items, key = { _, item -> item.name }) { position, item ->
                 val current = item == selected
                 val parent = item in settingsChildren
                 val child = item !in settingsSections
-                val scheme = MaterialTheme.colorScheme
-                val tint = if (current) scheme.onPrimary else ink
-                Row(Modifier.fillMaxWidth().padding(start = if (child) 14.dp else 0.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (current) scheme.primary else Color.Transparent)
+                val expanded = item == section && !collapsed && parent
+                val group = if (child) settingsChildren.getValue(section) else settingsNavigationGroups.first { item in it }
+                val previous = items.getOrNull(position - 1)
+                val next = items.getOrNull(position + 1)
+                val shape = if (current) RoundedCornerShape(24.dp) else settingsLinkShape(
+                    previous == null || previous == selected || previous !in group,
+                    next == null || next == selected || next !in group,
+                )
+                val fill = when {
+                    current -> scheme.primary
+                    expanded -> lerp(scheme.surfaceContainer, scheme.primary, .15f)
+                    child -> lerp(scheme.surfaceContainer, scheme.primary, .055f)
+                    else -> scheme.surfaceContainer
+                }
+                val tint = fill.readableInk()
+                Row(Modifier.fillMaxWidth().padding(start = if (child) gutter + 5.dp else 0.dp,
+                    top = if (!child && item == group.first() && position > 0) 9.dp else 0.dp)
+                    .clip(shape).background(fill)
+                    .semantics { if (parent) stateDescription = if (expanded) "Expanded" else "Collapsed" }
                     .selectable(current, role = Role.Tab, onClick = {
                         if (current && parent) collapsed = !collapsed
                         else if (!current) open(item)
                     })
-                    .heightIn(min = 48.dp).padding(horizontal = if (compact) 6.dp else 10.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .heightIn(min = 48.dp).padding(horizontal = if (compact) 8.dp else 13.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    if (!compact) Icon(item.icon, null, Modifier.size(19.dp), tint = tint)
+                    if (showIcons) Icon(item.icon, null, Modifier.size(if (child) 18.dp else 21.dp), tint = tint)
                     val type = if (compact || child) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
                     val weight = if (current || item == section) FontWeight.Bold else FontWeight.Medium
                     Box(Modifier.weight(1f)) {
                         if (compact) ProvideTextStyle(type.copy(color = tint)) { ActionLabel(item.title, weight) }
                         else Text(item.title, style = type, color = tint, fontWeight = weight)
                     }
-                    if (parent) Icon(if (item == section && !collapsed) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    if (parent) Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                         null, Modifier.size(17.dp), tint = tint)
                 }
             }

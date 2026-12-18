@@ -10,6 +10,8 @@ Stream music, play local files and take your library offline. Build a playlist, 
 
 Choose **Settings → Appearance → Dock → Floating** for a compact corner dock. Tap the cover to expand the player, tap the title to open Now Playing or swipe sideways to change songs. With the player expanded, tap the navigation button or hold and slide up to switch sections. Floating works with Liquid Glass on or off.
 
+Settings now use Material 3 Expressive controls across every section. In landscape, browse sections on the left while adjusting options and viewing previews on the right. Large text and narrow windows stack related controls vertically.
+
 In **Appearance → Background**, choose Drift, Halo, Aurora or Flare. The four soft-focus wallpapers sit behind your music. You can still use artwork or a solid colour and set separate colours for the dock and its buttons.
 
 ## App icons

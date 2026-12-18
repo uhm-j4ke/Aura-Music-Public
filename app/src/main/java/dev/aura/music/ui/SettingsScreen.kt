@@ -6,15 +6,12 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,7 +26,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -135,11 +131,13 @@ internal fun SettingsScreen(
             SettingsPage.Playback -> PlaybackSettings(p, vm::set)
             SettingsPage.Accounts -> {
                 AuraProfileSettings(vm, LocalAuraProfile.current)
-                if (!LocalSettingsSplit.current) SettingsPanel(spacing = 0.dp) {
+                if (!LocalSettingsSplit.current) {
                     val account by vm.graph.youtube.account.collectAsStateWithLifecycle()
-                    SettingsLink(SettingsPage.YouTube, account.name.takeIf { account.connected && it.isNotBlank() }, open)
-                    HorizontalDivider(color = LocalContentColor.current.copy(alpha = .12f))
-                    SettingsLink(SettingsPage.Analytics, null, open)
+                    SettingsLinks(
+                        SettingsPage.YouTube to account.name.takeIf { account.connected && it.isNotBlank() },
+                        SettingsPage.Analytics to null,
+                        open = open,
+                    )
                 }
             }
             SettingsPage.Analytics -> if (LocalNavigationActive.current) {
@@ -156,8 +154,8 @@ internal fun SettingsScreen(
                     }
                 },
             ) {
-                if (!LocalSettingsSplit.current) SettingsPanel {
-                    SettingsLink(SettingsPage.LowEnergy, if (lowEnergyUsageEnabled(p)) "On" else "Off", open)
+                if (!LocalSettingsSplit.current) {
+                    SettingsLinks(SettingsPage.LowEnergy to if (lowEnergyUsageEnabled(p)) "On" else "Off", open = open)
                 }
                 val powerSave = dev.aura.music.ultraLowPowerEnabled(p)
                 PlaybackEngineSettings(p[EXPERIMENTAL_PLAYBACK_FIRST] == "true", powerSave) {
@@ -172,29 +170,20 @@ internal fun SettingsScreen(
                     setAll = { values -> vm.task { vm.graph.preferences.setAll(values) } },
                     clearAutomatic = { vm.graph.offline.smart.clearAutomatic() }) {
                     val ds by vm.downloads.collectAsStateWithLifecycle()
-                    Text(
-                        "${ds.sumOf {it.bytes}/1024/1024} MB downloaded · Cache limit applies after restart",
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                    TextButton(
-                        onClick = {
-                            vm.task {
-                                vm.graph.offline.clearStreaming()
-                                vm.notify("Cache cleared. Downloads kept.")
-                            }
-                        }
-                    ) {
-                        Text("Clear temporary cache")
+                    SettingsPanel {
+                        Text("${ds.sumOf { it.bytes } / 1024 / 1024} MB downloaded · Cache limit applies after restart",
+                            style = MaterialTheme.typography.bodyMedium)
                     }
-                    if (ds.isNotEmpty()) TextButton(onClick = { confirmRemoval = true }) { Text("Remove downloaded music") }
-                    if (ds.any { it.status == "Failed" }) TextButton(
-                        onClick = {
-                            ds.filter { it.status == "Failed" }
-                                .forEach { vm.graph.offline.retry(it.id) }
+                    SettingsGroupRow(Icons.Rounded.CleaningServices, "Clear temporary cache") {
+                        vm.task {
+                            vm.graph.offline.clearStreaming()
+                            vm.notify("Cache cleared. Downloads kept.")
                         }
-                    ) {
-                        Text("Retry failed downloads")
+                    }
+                    if (ds.isNotEmpty()) SettingsGroupRow(Icons.Rounded.DeleteOutline, "Remove downloaded music",
+                        destructive = true) { confirmRemoval = true }
+                    if (ds.any { it.status == "Failed" }) SettingsGroupRow(Icons.Rounded.Refresh, "Retry failed downloads") {
+                        ds.filter { it.status == "Failed" }.forEach { vm.graph.offline.retry(it.id) }
                     }
                 }
             }
@@ -259,7 +248,6 @@ internal fun settingsParent(stack: List<String>, split: Boolean): SettingsPage? 
     return parent
 }
 
-private val LocalSettingsAppearance = staticCompositionLocalOf<InterfaceStyle?> { null }
 
 internal val LocalNeutralSettingsControls = staticCompositionLocalOf { false }
 
@@ -313,7 +301,6 @@ internal fun SettingsWindow(
     ) {
         CompositionLocalProvider(
             LocalContentColor provides look.foreground,
-            LocalSettingsAppearance provides appStyle,
             LocalSettingsSplit provides split,
             LocalPlayerMotionProfile provides profile,
             LocalSpotifyStyle provides (appStyle == null || appStyle == InterfaceStyle.Spotify),
@@ -332,8 +319,7 @@ internal fun SettingsWindow(
                 if (split) backdrop()
                 Row(Modifier.fillMaxSize().safeDrawingPadding()) {
                     if (split) {
-                        SettingsRail(page, (window.screenWidthDp * .31f).dp.coerceIn(146.dp, 330.dp), onBack, openPage)
-                        VerticalDivider(color = look.foreground.copy(alpha = .12f))
+                        SettingsRail(page, (window.screenWidthDp * .31f).dp.coerceIn(148.dp, 304.dp), onBack, openPage)
                     }
                     NavigationPages(
                         page = SettingsDestination(page, depth),
@@ -350,24 +336,26 @@ internal fun SettingsWindow(
                         stateHolder.SaveableStateProvider(stateKey) {
                             PulseSectionButtons(shown) {
                                 val scroll = rememberScrollState()
-                                val spacing = if (appStyle == InterfaceStyle.Classic) 17.dp else 14.dp
-                                val inset = if (split && window.screenWidthDp < 760) 10.dp else pageInset()
+                                val inset = when {
+                                    split && window.screenWidthDp < 760 -> 10.dp
+                                    split -> 16.dp
+                                    else -> pageInset()
+                                }
                                 Column(Modifier.fillMaxSize().padding(horizontal = inset)) {
-                                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp),
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        if (!split) {
-                                            if (pulse || ember) BrowseAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-                                            else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                                        }
+                                        if (!split) SettingsBackButton(onBack)
                                         Text(shown.title, Modifier.weight(1f).semantics { heading() },
-                                            style = if (split) MaterialTheme.typography.titleLarge
-                                                else if (pulse || ember) MaterialTheme.typography.headlineMedium
-                                                else MaterialTheme.typography.headlineSmall,
-                                            fontWeight = if (appStyle == InterfaceStyle.Classic) FontWeight.Bold else FontWeight.ExtraBold)
+                                            style = when {
+                                                split -> MaterialTheme.typography.titleLarge
+                                                shown == SettingsPage.Home -> MaterialTheme.typography.headlineMedium
+                                                else -> MaterialTheme.typography.headlineSmall
+                                            },
+                                            fontWeight = FontWeight.ExtraBold)
                                     }
                                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(top = 4.dp, bottom = 24.dp),
-                                        verticalArrangement = Arrangement.spacedBy(spacing)) {
+                                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                         SongEntrances(shown, isScrolling = { scroll.isScrollInProgress }) { content(shown) }
                                     }
                                 }
@@ -382,110 +370,44 @@ internal fun SettingsWindow(
 
 @Composable
 internal fun SettingsHub(open: (SettingsPage) -> Unit) {
-    settingsSections.chunked(4).forEach { group ->
-        SettingsPanel(spacing = 0.dp) {
-            group.forEachIndexed { index, entry ->
-                if (index > 0) HorizontalDivider(color = LocalContentColor.current.copy(alpha = .12f))
-                SettingsLink(entry, null, open)
-            }
+    settingsNavigationGroups.forEach { group ->
+        SettingsLinks(*group.map { it to null }.toTypedArray(), open = open)
+    }
+}
+
+@Composable
+internal fun SettingsLinks(vararg pages: Pair<SettingsPage, String?>, open: (SettingsPage) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        pages.forEachIndexed { index, (page, summary) ->
+            SettingsLinkRow(page, summary, open, settingsLinkShape(index == 0, index == pages.lastIndex))
         }
     }
 }
 
 @Composable
-internal fun SettingsPanel(spacing: Dp = 8.dp, content: @Composable ColumnScope.() -> Unit) {
-    val pulse = LocalPulseInterface.current
-    val appearance = LocalSettingsAppearance.current
+private fun SettingsLinkRow(
+    page: SettingsPage, summary: String?, open: (SettingsPage) -> Unit, shape: RoundedCornerShape,
+) {
     val scheme = MaterialTheme.colorScheme
-    val ink = LocalContentColor.current
-    val panel = when (appearance) {
-        InterfaceStyle.Classic -> {
-            val corners = RoundedCornerShape(10.dp)
-            Modifier.clip(corners).background(lerp(scheme.background, ink, .035f))
-                .border(1.dp, ink.copy(.13f), corners)
-        }
-        InterfaceStyle.Ember -> {
-            val corners = RoundedCornerShape(16.dp)
-            Modifier.clip(corners).background(scheme.surfaceContainerHigh.copy(alpha = .88f))
-                .border(1.dp, scheme.primary.copy(alpha = .22f), corners)
-        }
-        InterfaceStyle.Spotify -> Modifier.clip(RoundedCornerShape(19.dp)).background(scheme.surfaceContainer)
-        else -> if (pulse) Modifier.clip(RoundedCornerShape(topStart = 29.dp, topEnd = 19.dp, bottomEnd = 29.dp, bottomStart = 19.dp))
-            .background(scheme.surfaceContainerLow) else Modifier.spotifyPanel(17.dp)
-    }
-    Column(Modifier.fillMaxWidth().then(panel).padding(horizontal = 14.dp, vertical = if (pulse) 9.dp else 5.dp),
-        verticalArrangement = Arrangement.spacedBy(spacing), content = content)
-}
-
-@Composable
-internal fun SettingsLink(page: SettingsPage, summary: String?, open: (SettingsPage) -> Unit) {
-    val ink = LocalContentColor.current
-    val pulse = LocalPulseInterface.current
-    val appearance = LocalSettingsAppearance.current
-    val ember = appearance == InterfaceStyle.Ember
-    val scheme = MaterialTheme.colorScheme
-    val action = { open(page) }
-    val click = if (pulse) Modifier.styledClickable(action) else Modifier.clickable(onClick = action)
+    val ink = scheme.surfaceContainer.readableInk()
+    val tile = Modifier.clip(shape).background(scheme.surfaceContainer)
+    val iconFill = lerp(scheme.surfaceContainer, scheme.primary, .14f)
     Row(
         Modifier.fillMaxWidth().scrollEntrance(page.name).pulseSectionButton(page.ordinal.coerceAtMost(LIST_ENTRANCE_SLOTS - 1))
-            .clip(RoundedCornerShape(12.dp)).then(click)
-            .heightIn(min = 51.dp).padding(vertical = 9.dp, horizontal = 4.dp),
+            .then(tile).styledClickable { open(page) }
+            .heightIn(min = 60.dp)
+            .padding(vertical = 9.dp, horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(13.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (pulse) Box(Modifier.size(36.dp).clip(RoundedCornerShape(13.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-            Icon(page.icon, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-        } else if (ember) Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
-            .background(scheme.primary.copy(.14f)), contentAlignment = Alignment.Center) {
-            Icon(page.icon, null, Modifier.size(20.dp), tint = scheme.primary)
-        } else Icon(page.icon, null, Modifier.size(22.dp), tint = when {
-            appearance == InterfaceStyle.Classic -> homeActionInk()
-            page == SettingsPage.Appearance && !LocalNeutralSettingsControls.current -> spotifyAccent()
-            else -> ink
-        })
+        Box(Modifier.size(36.dp).background(iconFill, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+            Icon(page.icon, null, Modifier.size(21.dp), tint = iconFill.readableInk())
+        }
         Column(Modifier.weight(1f)) {
-            Text(page.title, style = MaterialTheme.typography.titleMedium)
+            Text(page.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = ink)
             if (!summary.isNullOrBlank()) Text(summary, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = .73f))
         }
-        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(19.dp), tint = ink.copy(alpha = .78f))
-    }
-}
-
-@Composable
-internal fun SettingSection(title: String) {
-    Text(
-        title,
-        fontSize = 22.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 28.dp, bottom = 14.dp),
-    )
-}
-
-@Composable
-internal fun SettingToggle(
-    title: String, checked: Boolean, summary: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit,
-) {
-    val appearance = LocalSettingsAppearance.current
-    val scheme = MaterialTheme.colorScheme
-    val accent = if (appearance == InterfaceStyle.Classic) homeActionInk() else scheme.primary
-    val onAccent = if (appearance == InterfaceStyle.Classic) Color.White else scheme.onPrimary
-    Row(
-        Modifier.fillMaxWidth().scrollEntrance(title).heightIn(min = 52.dp).pulseSectionButton().clip(RoundedCornerShape(13.dp))
-            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            summary?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
-        }
-        Switch(checked, onCheckedChange = null, enabled = enabled, colors = SwitchDefaults.colors(
-            checkedTrackColor = accent, checkedThumbColor = onAccent,
-            uncheckedBorderColor = scheme.outline,
-        ), thumbContent = if (appearance == InterfaceStyle.Pulse || appearance == InterfaceStyle.Ember) {
-            { Icon(if (checked) Icons.Rounded.Check else Icons.Rounded.Close, null, Modifier.size(13.dp)) }
-        } else null)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(21.dp), tint = ink.copy(alpha = .78f))
     }
 }
 
@@ -494,17 +416,16 @@ internal fun ManagementSettings(
     enabled: Boolean, onPower: (Boolean) -> Unit, onExport: () -> Unit, onClear: () -> Unit,
     engineSettings: @Composable () -> Unit = {},
 ) {
-    SettingsPanel {
+    SettingsGroup {
         SettingToggle("Ultra low power", enabled,
             summary = "Downloads-only library. Pauses downloads and effects.",
-            onChange = onPower)
+            icon = Icons.Rounded.BatterySaver, onChange = onPower)
     }
     engineSettings()
-    SettingsPanel {
-        Text("Diagnostics", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Logs include error codes and track IDs.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-        BrowseButton("Export diagnostics", onExport, style = BrowseButtonStyle.Tonal)
-        BrowseButton("Clear diagnostics", onClear, style = BrowseButtonStyle.Text)
+    SettingsGroup("Diagnostics") {
+        SettingsGroupRow(Icons.Rounded.FileDownload, "Export diagnostics",
+            "Logs include error codes and track IDs.", onClick = onExport)
+        SettingsGroupRow(Icons.Rounded.DeleteOutline, "Clear diagnostics", destructive = true, onClick = onClear)
     }
 }
 
@@ -517,150 +438,153 @@ internal fun DownloadSettings(
     clearAutomatic: () -> Unit,
     storageActions: @Composable ColumnScope.() -> Unit = {},
 ) {
-    SettingsPanel {
-        SettingToggle("Download on Wi-Fi only", prefs["wifiOnly"] != "false") { set("wifiOnly", it.toString()) }
-        SettingToggle("Offline-only library", prefs["offlineOnly"] == "true") { set("offlineOnly", it.toString()) }
-        AudioQualityChoice(AudioQualitySetting.Download, prefs, set)
-        DownloadCount(prefs, set)
-    }
-    SettingsPanel { SmartDownloadControls(prefs, status, setAll, clearAutomatic) }
-    SettingsPanel {
-        Text("Storage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        StreamingCacheChoice(prefs, set)
-        storageActions()
-    }
+    SettingsPair(first = {
+        SettingsGroup {
+            SettingToggle("Download on Wi-Fi only", prefs["wifiOnly"] != "false", icon = Icons.Rounded.Wifi) {
+                set("wifiOnly", it.toString())
+            }
+            SettingToggle("Offline-only library", prefs["offlineOnly"] == "true", icon = Icons.Rounded.OfflinePin) {
+                set("offlineOnly", it.toString())
+            }
+            AudioQualityChoice(AudioQualitySetting.Download, prefs, set)
+            DownloadCount(prefs, set)
+        }
+    }, second = {
+        SettingsGroup { SmartDownloadControls(prefs, status, setAll, clearAutomatic) }
+        SettingsGroup("Storage") {
+            StreamingCacheChoice(prefs, set)
+            storageActions()
+        }
+    })
 }
 
 @Composable
 internal fun SmartDownloadControls(p:Map<String,String>,status:SmartDownloadStatus,
     onChange:(Map<String,String>)->Unit,onClear:()->Unit) {
-    SettingToggle("Smart downloads", p["smartDownloads"] == "true") {
+    SettingToggle("Smart downloads", p["smartDownloads"] == "true", icon = Icons.Rounded.AutoAwesome) {
         onChange(mapOf("smartDownloads" to it.toString()))
     }
     if (p["smartDownloads"] == "true") {
         var count by remember(p["smartDownloadPlays"]) {mutableFloatStateOf((p["smartDownloadPlays"]?.toIntOrNull() ?: 3).coerceIn(1,10).toFloat())}
-        Text("Download after ${count.toInt()} ${if(count.toInt()==1)"listen" else "listens"}")
-        Slider(value=count,onValueChange={count=it.roundToInt().toFloat()},valueRange=1f..10f,steps=8,
-            onValueChangeFinished={onChange(mapOf("smartDownloadPlays" to count.toInt().toString()))})
+        SettingsPanel {
+            Text("Download after ${count.toInt()} ${if(count.toInt()==1)"listen" else "listens"}")
+            Slider(value = count, onValueChange = { count = it.roundToInt().toFloat() }, valueRange = 1f..10f,
+                steps = 8, onValueChangeFinished = { onChange(mapOf("smartDownloadPlays" to count.toInt().toString())) })
+        }
         SettingChoice("Automatic storage", listOf("250","500","1024","2048"),
-            p["smartDownloadLimit"] ?: "1024", { "$it MB" }) { onChange(mapOf("smartDownloadLimit" to it)) }
+            p["smartDownloadLimit"] ?: "1024", Icons.Rounded.Storage, { "$it MB" }) { onChange(mapOf("smartDownloadLimit" to it)) }
     }
-    if (status.usedBytes > 0) Text("${status.usedBytes/1024/1024} MB auto-downloaded. Manual downloads and the current song are kept.",fontSize=14.sp,color=Muted)
-    status.message?.let{Text(it,fontSize=14.sp,color=Muted)}
-    if (status.usedBytes > 0) TextButton(onClick=onClear){Text("Clear automatic downloads")}
-}
-
-/** Keep the current choice visible without a row of buttons for every preference. */
-@Composable
-private fun SettingChoice(label: String, options: List<String>, selected: String,
-    format: (String) -> String = { it }, change: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button) { open = true }.heightIn(min = 52.dp).padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Text(format(selected), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
-        }
-        AuraPopup(open, { open = false }) {
-            options.forEach { value ->
-                AuraMenuItem(text = { Text(format(value)) }, onClick = { open = false; change(value) },
-                    trailingIcon = if (value == selected) ({ Icon(Icons.Rounded.Check, "Selected") }) else null)
-            }
-        }
+    if (status.usedBytes > 0 || status.message != null) SettingsPanel {
+        if (status.usedBytes > 0) Text("${status.usedBytes/1024/1024} MB auto-downloaded. Manual downloads and the current song are kept.", fontSize = 14.sp)
+        status.message?.let { Text(it, fontSize = 14.sp) }
     }
+    if (status.usedBytes > 0) SettingsGroupRow(Icons.Rounded.DeleteOutline,
+        "Clear automatic downloads", destructive = true, onClick = onClear)
 }
 
 @Composable
 private fun DownloadCount(p: Map<String, String>, set: (String, String) -> Unit) {
-    SettingChoice("Concurrent downloads", listOf("1", "2", "3", "4"), p["concurrentDownloads"] ?: "2") {
+    SettingChoice("Concurrent downloads", listOf("1", "2", "3", "4"), p["concurrentDownloads"] ?: "2", Icons.Rounded.Download) {
         set("concurrentDownloads", it)
     }
 }
 
 @Composable
 private fun StreamingCacheChoice(p: Map<String, String>, set: (String, String) -> Unit) {
-    SettingChoice("Streaming cache", listOf("100", "256", "512", "1024", "2048"), p["cacheLimit"] ?: "256",
+    SettingChoice("Streaming cache", listOf("100", "256", "512", "1024", "2048"), p["cacheLimit"] ?: "256", Icons.Rounded.Storage,
         { "$it MB" }) { set("cacheLimit", it) }
 }
 
 @Composable
 private fun AudioQualityChoice(setting: AudioQualitySetting, preferences: Map<String, String>, change: (String, String) -> Unit) {
     val selected = setting.value(preferences)
-    SettingChoice(setting.label, audioQualityChoices.keys.toList(), audioQualityChoices.entries.first { it.value == selected }.key) {
+    SettingChoice(setting.label, audioQualityChoices.keys.toList(), audioQualityChoices.entries.first { it.value == selected }.key,
+        when (setting) {
+            AudioQualitySetting.Wifi -> Icons.Rounded.Wifi
+            AudioQualitySetting.Mobile -> Icons.Rounded.SignalCellularAlt
+            AudioQualitySetting.Download -> Icons.Rounded.GraphicEq
+        }) {
         change(setting.key, audioQualityChoices.getValue(it).name)
     }
 }
 
 @Composable
 internal fun PlaybackSettings(p: Map<String, String>, set: (String, String) -> Unit) {
-    SettingsPanel {
-        Text("Streaming", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        SettingToggle("Data Saver", dataSaverEnabled(p),
-            summary = if (dataSaverEnabled(p)) "Lower streaming quality. Videos start manually." else null) {
-            set(DATA_SAVER, it.toString())
+    SettingsPair(first = {
+        SettingsGroup("Streaming") {
+            SettingToggle("Data Saver", dataSaverEnabled(p), icon = Icons.Rounded.DataSaverOn,
+                summary = if (dataSaverEnabled(p)) "Lower streaming quality. Videos start manually." else null) {
+                set(DATA_SAVER, it.toString())
+            }
+            AudioQualityChoice(AudioQualitySetting.Wifi, p, set)
+            AudioQualityChoice(AudioQualitySetting.Mobile, p, set)
         }
-        AudioQualityChoice(AudioQualitySetting.Wifi, p, set)
-        AudioQualityChoice(AudioQualitySetting.Mobile, p, set)
-    }
-    SettingsPanel {
-        Text("Between songs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        SettingToggle("Infinite playback", p["infinitePlayback"] == "true") {
-            set("infinitePlayback", it.toString())
+    }, second = {
+        SettingsGroup("Between songs") {
+            SettingToggle("Infinite playback", p["infinitePlayback"] == "true", icon = Icons.Rounded.AllInclusive) {
+                set("infinitePlayback", it.toString())
+            }
+            SettingChoice("Crossfade", crossfadeChoices.map(Int::toString), crossfadeSeconds(p).toString(),
+                Icons.Rounded.GraphicEq, { if (it == "0") "Off" else "$it s" }) { set(CROSSFADE_SECONDS, it) }
         }
-        SettingChoice("Crossfade", crossfadeChoices.map(Int::toString), crossfadeSeconds(p).toString(),
-            { if (it == "0") "Off" else "$it s" }) { set(CROSSFADE_SECONDS, it) }
         if (crossfadeSeconds(p) > 0) Text("Albums stay gapless unless a playlist transition overrides them.",
             style = MaterialTheme.typography.bodyMedium, color = Muted)
+    })
+}
+
+@Composable
+internal fun LyricsSettings(p: Map<String, String>, set: (String, String) -> Unit) {
+    SettingsGroup {
+        SettingChoice("Text size", listOf("24", "30", "34"), p["lyricSize"] ?: "30", Icons.Rounded.FormatSize) {
+            set("lyricSize", it)
+        }
+        SettingChoice("Timing offset", listOf("-1000", "-500", "0", "500", "1000"), p["lyricOffset"] ?: "0",
+            Icons.Rounded.Timer, { "$it ms" }) { set("lyricOffset", it) }
     }
+    Text("Timing applies to synced lyrics only.", style = MaterialTheme.typography.bodyMedium, color = Muted)
 }
 
 @Composable
-internal fun LyricsSettings(p: Map<String, String>, set: (String, String) -> Unit) = SettingsPanel {
-    SettingChoice("Text size", listOf("24", "30", "34"), p["lyricSize"] ?: "30") { set("lyricSize", it) }
-    SettingChoice("Timing offset", listOf("-1000", "-500", "0", "500", "1000"), p["lyricOffset"] ?: "0",
-        { "$it ms" }) { set("lyricOffset", it) }
-    Text(
-        "Timing applies to synced lyrics only.",
-        fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onSurface.copy(.8f),
-    )
+internal fun SourcesSettings(onLocal: () -> Unit, onSource: () -> Unit, open: (SettingsPage) -> Unit) {
+    SettingsGroup {
+        SettingsGroupRow(Icons.Rounded.FolderOpen, "Open local music", onClick = onLocal)
+        SettingsGroupRow(Icons.Rounded.Link, "Add Audius or HTTPS audio", onClick = onSource)
+    }
+    if (!LocalSettingsSplit.current) SettingsLinks(SettingsPage.Backup to null, open = open)
 }
 
 @Composable
-internal fun SourcesSettings(onLocal: () -> Unit, onSource: () -> Unit, open: (SettingsPage) -> Unit) = SettingsPanel {
-    TextButton(onClick = onLocal) { Text("Open local music") }
-    TextButton(onClick = onSource) { Text("Add Audius or HTTPS audio") }
-    if (!LocalSettingsSplit.current) SettingsLink(SettingsPage.Backup, null, open)
-}
-
-@Composable
-internal fun AboutSettings(queueSize: Int, trackCount: Int) = SettingsPanel {
-    Text(
-        "Version ${dev.aura.music.BuildConfig.VERSION_NAME}",
-        fontWeight = FontWeight.Medium,
-    )
-    Text(
-        "ArchiveTune Core · GPL-3.0\nMedia3, Compose, Room and Coil · Apache-2.0",
-        fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onSurface.copy(.8f),
-        modifier = Modifier.padding(vertical = 12.dp),
-    )
-    Text(
-        "$queueSize in queue · $trackCount cached tracks",
-        fontSize = 12.sp,
-    )
-    Spacer(Modifier.height(40.dp))
+internal fun AboutSettings(queueSize: Int, trackCount: Int) {
+    SettingsPair(first = {
+        SettingsPanel {
+            Icon(Icons.Rounded.GraphicEq, null, Modifier.size(36.dp))
+            Text("Aura", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
+            Text("$queueSize in queue · $trackCount cached tracks", style = MaterialTheme.typography.bodyMedium)
+        }
+    }, second = {
+        SettingsGroup("Licences") {
+            SettingsPanel { Text("ArchiveTune Core · GPL-3.0", style = MaterialTheme.typography.bodyMedium) }
+            SettingsPanel { Text("Media3, Compose, Room and Coil · Apache-2.0", style = MaterialTheme.typography.bodyMedium) }
+        }
+    })
 }
 
 @Composable
 internal fun YouTubeSettings(
     connected: Boolean, name: String, email: String, notice: String?, connect: () -> Unit, disconnect: () -> Unit,
-) = SettingsPanel {
-    Text(if (connected) name.ifBlank { "Connected" } else "Not connected")
-    if (email.isNotBlank()) Text(email, fontSize = 12.sp)
-    TextButton(onClick = connect) { Text(if (connected) "Reconnect" else "Connect with Google") }
-    if (connected) TextButton(onClick = disconnect) { Text("Disconnect") }
-    notice?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
+) {
+    SettingsPair(first = {
+        SettingsPanel {
+            Icon(Icons.Rounded.AccountCircle, null, Modifier.size(38.dp))
+            Text(if (connected) name.ifBlank { "Connected" } else "Not connected", style = MaterialTheme.typography.titleMedium)
+            if (email.isNotBlank()) Text(email, style = MaterialTheme.typography.bodyMedium)
+        }
+    }, second = {
+        SettingsGroup {
+            SettingsGroupRow(Icons.Rounded.PlayCircle, if (connected) "Reconnect" else "Connect with Google", onClick = connect)
+            if (connected) SettingsGroupRow(Icons.Rounded.LinkOff, "Disconnect", destructive = true, onClick = disconnect)
+        }
+        notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+    })
 }

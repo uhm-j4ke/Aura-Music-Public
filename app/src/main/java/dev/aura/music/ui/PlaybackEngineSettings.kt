@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -42,14 +44,24 @@ internal fun PlaybackEngineSettings(experimentalFirst: Boolean, powerSave: Boole
             phase.animateTo(1f, spec)
         } else phase.snapTo(1f)
     }
+    SettingsHeading("Streaming engine")
+    SettingsPair(first = {
+        SettingsGroup {
+            SettingToggle("Experimental engine first", experimentalFirst, icon = Icons.Rounded.SwapVert, onChange = onChange)
+        }
+    }, second = {
+        EngineOrder(experimentalFirst, motion) { phase.value }
+    })
+}
+
+@Composable
+private fun EngineOrder(experimentalFirst: Boolean, motion: Boolean, phase: () -> Float) {
     val scheme = MaterialTheme.colorScheme
     SettingsPanel {
-        Text("Streaming engine", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        SettingToggle("Experimental engine first", experimentalFirst, onChange = onChange)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.matchParentSize()) {
-                    val step = phase.value.coerceIn(0f, 1f)
+                    val step = phase().coerceIn(0f, 1f)
                     val radius = size.minDimension / 2f
                     if (motion) repeat(3) { ring ->
                         val wave = ((step - ring * .12f) / .76f).coerceIn(0f, 1f)
@@ -108,10 +120,9 @@ internal fun MoriUpdateSettings(vm: MainViewModel, preferences: Map<String, Stri
         val last = vm.graph.preferences.get(MORI_CHECKED).toLongOrNull() ?: 0L
         if (System.currentTimeMillis() - last !in 0 until TimeUnit.DAYS.toMillis(1)) check(false)
     }
-    SettingsPanel {
-        if (status != null) Text(status.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-        BrowseButton(if (checking) "Checking…" else "Check for Mori updates", { check(true) },
-            style = BrowseButtonStyle.Tonal)
+    SettingsGroup {
+        SettingsGroupRow(Icons.Rounded.SystemUpdate, if (checking) "Checking…" else "Check for Mori updates",
+            summary = status.takeUnless { checking }, enabled = !checking) { check(true) }
     }
     if (active && revision != null && revision != dismissed && revision != preferences[MORI_DISMISSED]) {
         val dismiss = {

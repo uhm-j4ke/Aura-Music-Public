@@ -21,7 +21,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -42,12 +41,12 @@ internal fun BackgroundSettings(
     }
 
     Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Prism")
+        SettingsHeading("Prism")
         PrismWallpapers(active, choose)
     }
     val app: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            SectionTitle("App background")
+            SettingsHeading("App background")
             val modes = AppBackground.entries.filter { it.wallpaper == null }
             modes.forEachIndexed { index, mode ->
                 val icon = when (mode) {
@@ -66,7 +65,7 @@ internal fun BackgroundSettings(
         val selected = PlayerBackground.selected(prefs)
         val options = PlayerBackground.options(layout)
         Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            SectionTitle("Now Playing")
+            SettingsHeading("Now Playing")
             options.forEachIndexed { index, mode ->
                 val icon = when (mode) {
                     PlayerBackground.Colours -> Icons.Rounded.Gradient
@@ -99,19 +98,13 @@ internal fun BackgroundSettings(
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        SectionTitle("Dock colours")
+        SettingsHeading("Dock colours")
         BackgroundRow("Dock background", Icons.Rounded.ViewAgenda, first = true,
             edit = true, colour = prefs[DOCK_COLOUR]) { editing = DOCK_COLOUR }
         BackgroundRow("Dock buttons", Icons.Rounded.PlayCircle, last = true,
             edit = true, colour = prefs[BUTTON_COLOUR]) { editing = BUTTON_COLOUR }
     }
     editing?.let { key -> BackgroundColourEditor(key, prefs, set) { editing = null } }
-}
-
-@Composable
-private fun SectionTitle(title: String) {
-    Text(title, Modifier.padding(start = 6.dp, bottom = 4.dp).semantics { heading() },
-        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 }
 
 @Composable

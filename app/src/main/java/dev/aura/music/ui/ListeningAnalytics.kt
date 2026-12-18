@@ -8,8 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -88,23 +87,21 @@ internal fun AnalyticsSettings(vm: MainViewModel, enabled: Boolean, appearance: 
             }
         }, recap = weeks.firstOrNull(), onRecap = { recapDate = it.monday.toString() },
         appearance = appearance, onTrends = { showTrends = true })
-    if (weeks.size > 1) SettingsPanel {
-        Text("Past recaps", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        weeks.drop(1).forEach { week ->
-            TextButton(onClick = { recapDate = week.monday.toString() }) { Text(weekLabel(week)) }
+    val privacy: @Composable () -> Unit = {
+        SettingsGroup {
+            SettingToggle("Save listening history", enabled, summary = "Saved on this device after 5 seconds.",
+                icon = Icons.Rounded.History) { vm.set(LISTENING_HISTORY, it.toString()) }
+            if (current != null) SettingsGroupRow(Icons.Rounded.DeleteOutline, "Clear listening history",
+                destructive = true) { confirmClear = true }
         }
     }
-    SettingsPanel {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("Save listening history", fontWeight = FontWeight.SemiBold)
-                Text("Saved on this device after 5 seconds.",
-                    style = MaterialTheme.typography.bodySmall)
+    if (weeks.size > 1) SettingsPair(first = {
+        SettingsGroup("Past recaps") {
+            weeks.drop(1).forEach { week ->
+                SettingsGroupRow(Icons.Rounded.CalendarMonth, weekLabel(week)) { recapDate = week.monday.toString() }
             }
-            Switch(checked = enabled, onCheckedChange = { vm.set(LISTENING_HISTORY, it.toString()) })
         }
-        if (current != null) TextButton(onClick = { confirmClear = true }) { Text("Clear listening history") }
-    }
+    }, second = { privacy() }) else privacy()
     if (confirmClear) AuraDialog(
         onDismissRequest = { confirmClear = false },
         title = { Text("Clear listening history?") },
@@ -137,13 +134,7 @@ internal fun AnalyticsSettings(vm: MainViewModel, enabled: Boolean, appearance: 
 }
 
 @Composable
-internal fun AnalyticsOverview(
-    summary: ListeningSummary?, days: Int, section: String, onDays: (Int) -> Unit, onSection: (String) -> Unit,
-    onPlay: (Listen) -> Unit, recap: ListeningWeek?, onRecap: (ListeningWeek) -> Unit,
-    appearance: InterfaceStyle = InterfaceStyle.Pulse,
-    onTrends: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
+private fun RecapCard(recap: ListeningWeek?, onRecap: (ListeningWeek) -> Unit, appearance: InterfaceStyle) {
     val design = recapDesign(appearance)
     val recapShape = RoundedCornerShape(design.corner)
     val (card, accent) = design.tones.first()
@@ -173,20 +164,27 @@ internal fun AnalyticsOverview(
             }
         }
     }
-    BrowseButton("Listening trends", onTrends, style = BrowseButtonStyle.Outlined)
+}
+
+@Composable
+internal fun AnalyticsOverview(
+    summary: ListeningSummary?, days: Int, section: String, onDays: (Int) -> Unit, onSection: (String) -> Unit,
+    onPlay: (Listen) -> Unit, recap: ListeningWeek?, onRecap: (ListeningWeek) -> Unit,
+    appearance: InterfaceStyle = InterfaceStyle.Pulse,
+    onTrends: () -> Unit,
+) {
     val dateRanges = listOf(7, 30, 90, 0)
-    AnalyticsFilterRow(appearance, "Listening period", dateRanges.map { if (it == 0) "All time" else "$it days" }, dateRanges.indexOf(days)) {
-        onDays(dateRanges[it])
-    }
-    if (summary == null) {
-        Loading()
-        return
-    }
-    AnalyticsSummary(summary.totalMillis, summary.history.size, summary.repeatPlays)
+    val labels = dateRanges.map { if (it == 0) "All time" else "$it days" }
+    SettingsPair(first = { RecapCard(recap, onRecap, appearance) }, second = {
+        SettingsGroup { SettingsGroupRow(Icons.Rounded.BarChart, "Listening trends", onClick = onTrends) }
+        SettingsOptions(labels, labels.getOrElse(dateRanges.indexOf(days)) { labels.first() }) {
+            onDays(dateRanges[labels.indexOf(it)])
+        }
+        if (summary == null) Loading() else AnalyticsSummary(summary.totalMillis, summary.history.size, summary.repeatPlays)
+    }, minimum = 258.dp)
+    if (summary == null) return
     val sections = listOf("History", "Songs", "Artists", "Albums")
-    AnalyticsFilterRow(appearance, "Show", sections, sections.indexOf(section)) {
-        onSection(sections[it])
-    }
+    SettingsOptions(sections, section, onSection)
     if (summary.history.isEmpty()) {
         SettingsPanel { Text("No listens in this period.", Modifier.padding(vertical = 12.dp)) }
         return
@@ -196,50 +194,45 @@ internal fun AnalyticsOverview(
         val zone = ZoneId.systemDefault()
         summary.history.take(shown).groupBy { Instant.ofEpochMilli(it.startedAt).atZone(zone).toLocalDate() }
             .forEach { (date, plays) ->
-                Text(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)),
-                    color = scheme.onSurface, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                plays.forEach { listen ->
-                    val time = Instant.ofEpochMilli(listen.startedAt).atZone(zone)
-                        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
-                    AnalyticsRankRow(listen.track.title, listen.track.artist, time, listen.track.artwork, listen.id) { onPlay(listen) }
+                SettingsGroup(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))) {
+                    plays.forEach { listen ->
+                        val time = Instant.ofEpochMilli(listen.startedAt).atZone(zone)
+                            .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+                        AnalyticsRankRow(listen.track.title, listen.track.artist, time, listen.track.artwork, listen.id) { onPlay(listen) }
+                    }
                 }
             }
-        if (summary.history.size > shown) TextButton(onClick = { shown += 20 }) { Text("Show older plays") }
+        if (summary.history.size > shown) MoreListens("Show older plays") { shown += 20 }
     } else when (section) {
         "Songs" -> {
             val latest = summary.history.distinctBy { it.track.id }.associateBy { it.track.id }
-            summary.songs.take(shown).forEach { item ->
-                val repeats = (item.plays - 1).takeIf { it > 0 }?.let { if (it == 1) "1 repeat" else "$it repeats" }
-                val details = listOfNotNull(item.track.artist, listeningDuration(item.millis), repeats).joinToString(" · ")
-                AnalyticsRankRow(item.track.title, details, playCount(item.plays), item.track.artwork, item.track.id) {
-                    latest[item.track.id]?.let(onPlay)
+            SettingsGroup {
+                summary.songs.take(shown).forEach { item ->
+                    val repeats = (item.plays - 1).takeIf { it > 0 }?.let { if (it == 1) "1 repeat" else "$it repeats" }
+                    val details = listOfNotNull(item.track.artist, listeningDuration(item.millis), repeats).joinToString(" · ")
+                    AnalyticsRankRow(item.track.title, details, playCount(item.plays), item.track.artwork, item.track.id) {
+                        latest[item.track.id]?.let(onPlay)
+                    }
                 }
             }
-            if (summary.songs.size > shown) TextButton(onClick = { shown += 20 }) { Text("Show more songs") }
+            if (summary.songs.size > shown) MoreListens("Show more songs") { shown += 20 }
         }
         else -> {
             val ranking = if (section == "Artists") summary.artists else summary.albums
             if (ranking.isEmpty()) SettingsPanel { Text("No ${section.lowercase()} identified in this period.") }
-            ranking.take(shown).forEachIndexed { index, (name, plays) ->
-                AnalyticsRankRow(name, "No. ${index + 1}", playCount(plays), null)
+            else SettingsGroup {
+                ranking.take(shown).forEachIndexed { index, (name, plays) ->
+                    AnalyticsRankRow(name, "No. ${index + 1}", playCount(plays), null)
+                }
             }
-            if (ranking.size > shown) TextButton(onClick = { shown += 20 }) { Text("Show more") }
+            if (ranking.size > shown) MoreListens("Show more") { shown += 20 }
         }
     }
 }
 
 @Composable
-private fun AnalyticsFilterRow(
-    appearance: InterfaceStyle, label: String, labels: List<String>, selected: Int, onSelect: (Int) -> Unit,
-) {
-    CompositionLocalProvider(
-        LocalPulseInterface provides (appearance == InterfaceStyle.Pulse),
-        LocalClassicInterface provides (appearance == InterfaceStyle.Classic),
-        LocalSpotifyStyle provides (appearance == InterfaceStyle.Spotify),
-        LocalEmberInterface provides (appearance == InterfaceStyle.Ember),
-    ) {
-        ChoiceStrip(label, labels, labels.getOrElse(selected) { labels.first() }, onSelect = { onSelect(labels.indexOf(it)) })
-    }
+private fun MoreListens(label: String, expand: () -> Unit) {
+    SettingsGroup { SettingsGroupRow(Icons.Rounded.ExpandMore, label, onClick = expand) }
 }
 
 @Composable
@@ -297,16 +290,18 @@ private fun AnalyticsRankRow(title: String, detail: String, amount: String, artw
     entranceKey: Any? = null, onClick: (() -> Unit)? = null) {
     val click = if (onClick == null) Modifier else Modifier.styledClickable(onClick)
     val row: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow).then(click)
-            .heightIn(min = 52.dp).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(9.dp),
+        val fill = MaterialTheme.colorScheme.surfaceContainer
+        val ink = fill.readableInk()
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
+            .background(fill).then(click)
+            .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(9.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (artwork != null || onClick != null) Artwork(artwork, 39.dp, radius = 10.dp)
             Column(Modifier.weight(1f)) {
-                SingleLineLabel(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-                SingleLineLabel(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                SingleLineLabel(title, color = ink, fontWeight = FontWeight.SemiBold)
+                SingleLineLabel(detail, color = ink.copy(.76f), style = MaterialTheme.typography.bodySmall)
             }
-            Text(amount, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
+            Text(amount, color = ink, style = MaterialTheme.typography.labelMedium)
         }
     }
     if (entranceKey != null) SongEntranceItem(entranceKey) { row() } else row()

@@ -5,10 +5,14 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PersonOutline
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -92,24 +96,32 @@ internal fun ProfileSettings(
     profile: AuraProfile, choose: () -> Unit, remove: () -> Unit, save: (String) -> Unit, photoBusy: Boolean = false,
 ) {
     var draft by rememberSaveable(profile.username) { mutableStateOf(profile.username) }
-    SettingsPanel {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            AuraAvatar(profile.photo, Modifier.size(56.dp))
-            if (photoBusy) AuraProgressBar(Modifier.weight(1f))
-            else BrowseButton(if (profile.photo == null) "Add photo" else "Change photo", choose, Modifier.weight(1f),
-                style = BrowseButtonStyle.Outlined)
-            if (profile.photo != null && !photoBusy) IconButton(onClick = remove) {
-                Icon(Icons.Rounded.Close, "Remove profile photo")
+    SettingsPair(first = {
+        val fill = MaterialTheme.colorScheme.primaryContainer
+        Box(Modifier.align(Alignment.CenterHorizontally).size(82.dp).background(fill, CircleShape),
+            contentAlignment = Alignment.Center) {
+            CompositionLocalProvider(LocalContentColor provides fill.readableInk()) {
+                AuraAvatar(profile.photo, Modifier.size(if (profile.photo == null) 40.dp else 82.dp))
             }
         }
-        OutlinedTextField(draft, { draft = it.replace('\n', ' ').replace('\r', ' ').profileNameLength() },
-            singleLine = true, label = { Text("Username") }, modifier = Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            BrowseButton("Save username", { save(auraUsername(draft)) },
-                enabled = auraUsername(draft) != profile.username, style = BrowseButtonStyle.Text)
+        if (photoBusy) AuraProgressBar(Modifier.fillMaxWidth())
+        SettingsGroup {
+            SettingsGroupRow(Icons.Rounded.AddAPhoto, if (profile.photo == null) "Add photo" else "Change photo",
+                enabled = !photoBusy, onClick = choose)
+            if (profile.photo != null) SettingsGroupRow(Icons.Rounded.DeleteOutline, "Remove profile photo",
+                enabled = !photoBusy, destructive = true, onClick = remove)
         }
-    }
+    }, second = {
+        SettingsGroup {
+            SettingsPanel {
+                OutlinedTextField(draft, { draft = it.replace('\n', ' ').replace('\r', ' ').profileNameLength() },
+                    singleLine = true, label = { Text("Username") }, shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth())
+            }
+            val name = auraUsername(draft)
+            SettingsGroupRow(Icons.Rounded.Save, "Save username", enabled = name != profile.username) { save(name) }
+        }
+    })
 }
 
 private suspend fun saveProfilePhoto(context: Context, uri: Uri): File = withContext(Dispatchers.IO) {

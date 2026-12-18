@@ -2,10 +2,14 @@ package dev.aura.music.ui
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,128 +45,128 @@ internal fun AppearanceSettings(
     val track = currentTrack ?: Track("appearance-preview", "Track title", "Artist")
     when (page) {
         SettingsPage.Appearance -> {
-            SettingsPanel {
-                SettingToggle("Simple interface", prefs[SIMPLE_INTERFACE] == "true") {
+            SettingsGroup {
+                SettingToggle("Simple interface", prefs[SIMPLE_INTERFACE] == "true", icon = Icons.Rounded.Dashboard) {
                     set(mapOf(SIMPLE_INTERFACE to it.toString()))
                 }
                 val available = android.os.Build.VERSION.SDK_INT >= 33
                 val enabled = prefs[LIQUID_GLASS] == "true"
-                SettingToggle("Liquid Glass", enabled, summary = when {
+                SettingToggle("Liquid Glass", enabled, icon = Icons.Rounded.BlurOn, summary = when {
                     !available -> "Requires Android 13 or later."
                     enabled && appMotion?.dockFrost == false -> "Paused by power or motion settings."
                     else -> null
                 }) { set(mapOf(LIQUID_GLASS to it.toString())) }
             }
             if (LocalSettingsSplit.current) return
-            SettingsPanel(spacing = 0.dp) {
-                SettingsLink(SettingsPage.Interface, interfaceStyle.label, open)
-                HorizontalDivider()
-                SettingsLink(SettingsPage.Player, playerLayout.label, open)
-            }
-            SettingsPanel(spacing = 0.dp) {
-                SettingsLink(SettingsPage.Dock, null, open)
-                HorizontalDivider()
-                SettingsLink(SettingsPage.Motion, if (reducedMotion) "Reduced" else null, open)
-            }
-            SettingsPanel(spacing = 0.dp) {
-                SettingsLink(SettingsPage.Theme, if (dark) "Dark" else "Light", open)
-                HorizontalDivider()
-                SettingsLink(SettingsPage.Background, null, open)
-                HorizontalDivider()
-                SettingsLink(SettingsPage.AppIcon, null, open)
-            }
+            SettingsLinks(SettingsPage.Interface to interfaceStyle.label, SettingsPage.Player to playerLayout.label, open = open)
+            SettingsLinks(SettingsPage.Dock to dockChoice(prefs), SettingsPage.Motion to if (reducedMotion) "Reduced" else null, open = open)
+            SettingsLinks(SettingsPage.Theme to if (dark) "Dark" else "Light",
+                SettingsPage.Background to interfaceBackground, SettingsPage.AppIcon to null, open = open)
         }
         SettingsPage.Interface -> {
-            AppearanceOptions(InterfaceStyle.available.map { it.label }, interfaceStyle.label) {
-                set(mapOf("interfaceStyle" to it))
-            }
-            SettingsPanel {
-                SettingToggle("Blurred song outlines", songOutlinePreference(prefs, interfaceStyle)) { enabled ->
-                    set(mapOf(songOutlineKey(interfaceStyle) to enabled.toString()))
+            SettingsPair(first = {
+                SettingsOptions(InterfaceStyle.available.map { it.label }, interfaceStyle.label) {
+                    set(mapOf("interfaceStyle" to it))
                 }
-            }
-            Crossfade(interfaceStyle, animationSpec = tween(if (motion) 180 else 0), label = "interface-preview") { style ->
-                PreviewPhone("${style.label} app interface") { InterfacePreview(style, track, prefs) }
-            }
-            if (!LocalSettingsSplit.current) SettingsPanel { SettingsLink(SettingsPage.Background, interfaceBackground, open) }
+                SettingsGroup {
+                    SettingToggle("Blurred song outlines", songOutlinePreference(prefs, interfaceStyle),
+                        icon = Icons.Rounded.BlurOn) { enabled ->
+                        set(mapOf(songOutlineKey(interfaceStyle) to enabled.toString()))
+                    }
+                }
+            }, second = {
+                Crossfade(interfaceStyle, animationSpec = tween(if (motion) 180 else 0), label = "interface-preview") { style ->
+                    PreviewPhone("${style.label} app interface") { InterfacePreview(style, track, prefs) }
+                }
+            })
+            if (!LocalSettingsSplit.current) SettingsLinks(SettingsPage.Background to interfaceBackground, open = open)
         }
         SettingsPage.Player -> {
-            AppearanceOptions(PlayerLayout.available.map { it.label }, playerLayout.label) {
-                set(playerLayoutPreset(PlayerLayout.from(it)))
-            }
-            if (playerLayout == PlayerLayout.Classic) {
-                Text("Classic shroud", style = MaterialTheme.typography.titleMedium)
-                AppearanceOptions(ClassicShroud.entries.map { it.name }, ClassicShroud.from(prefs[ClassicShroud.preferenceKey]).name) {
-                    set(mapOf(ClassicShroud.preferenceKey to it))
+            SettingsPair(first = {
+                SettingsOptions(PlayerLayout.available.map { it.label }, playerLayout.label) {
+                    set(playerLayoutPreset(PlayerLayout.from(it)))
                 }
-            }
-            Crossfade(playerLayout, animationSpec = tween(if (motion) 180 else 0), label = "player-preview") { layout ->
-                PreviewPhone("${layout.label} player layout") { PlayerPreview(layout, track, prefs) }
-            }
-            if (!LocalSettingsSplit.current) SettingsPanel { SettingsLink(SettingsPage.Background, playerBackground.label, open) }
+                if (playerLayout == PlayerLayout.Classic) {
+                    SettingsHeading("Classic shroud")
+                    SettingsOptions(ClassicShroud.entries.map { it.name }, ClassicShroud.from(prefs[ClassicShroud.preferenceKey]).name) {
+                        set(mapOf(ClassicShroud.preferenceKey to it))
+                    }
+                }
+            }, second = {
+                Crossfade(playerLayout, animationSpec = tween(if (motion) 180 else 0), label = "player-preview") { layout ->
+                    PreviewPhone("${layout.label} player layout") { PlayerPreview(layout, track, prefs) }
+                }
+            })
+            if (!LocalSettingsSplit.current) SettingsLinks(SettingsPage.Background to playerBackground.label, open = open)
         }
-        SettingsPage.Theme -> SettingsPanel {
-            AppearanceOptions(listOf("Dark", "Light"), if (dark) "Dark" else "Light") { set(mapOf("theme" to it)) }
-        }
+        SettingsPage.Theme -> SettingsPair(first = {
+            ThemeTile(true, dark) { set(mapOf("theme" to "Dark")) }
+        }, second = {
+            ThemeTile(false, !dark) { set(mapOf("theme" to "Light")) }
+        }, minimum = 132.dp)
         SettingsPage.AppIcon -> LauncherIconSettings()
         SettingsPage.Background -> BackgroundSettings(prefs, currentTrack, set)
         SettingsPage.Dock -> DockSettings(prefs, currentTrack, set)
         SettingsPage.Motion -> {
-            SettingsPanel {
-                Text("Motion style", style = MaterialTheme.typography.titleMedium)
-                AppearanceOptions(MotionStyle.entries.map { it.label }, motionStyle.label) { label ->
-                    set(mapOf(MOTION_STYLE to MotionStyle.entries.first { it.label == label }.name))
-                }
-                HorizontalDivider()
-                SettingToggle("Staggered entrances", prefs[STAGGERED_ENTRANCES] != "false") {
-                    set(mapOf(STAGGERED_ENTRANCES to it.toString()))
-                }
-                HorizontalDivider()
-                SettingToggle("Stagger on scroll", scrollStaggerEnabled(prefs)) {
-                    set(mapOf(SCROLL_STAGGERED_ENTRANCES to it.toString()))
-                }
+            SettingsHeading("Motion style")
+            SettingsOptions(MotionStyle.entries.map { it.label }, motionStyle.label) { label ->
+                set(mapOf(MOTION_STYLE to MotionStyle.entries.first { it.label == label }.name))
             }
-            SettingsPanel {
-                SettingToggle("Reduce motion", reducedMotion) {
-                    set(mapOf("reducedMotion" to it.toString()))
-                }
-                if (!reducedMotion) {
-                    when {
-                        appMotion?.systemAnimations == false -> AppearanceDescription(
-                            "Android animations are off.")
-                        appMotion?.batterySaver == true -> AppearanceDescription(
-                            "Battery Saver limits animations and blur.")
-                        else -> Unit
+            SettingsPair(first = {
+                SettingsGroup {
+                    SettingToggle("Staggered entrances", prefs[STAGGERED_ENTRANCES] != "false", icon = Icons.Rounded.Layers) {
+                        set(mapOf(STAGGERED_ENTRANCES to it.toString()))
+                    }
+                    SettingToggle("Stagger on scroll", scrollStaggerEnabled(prefs), icon = Icons.Rounded.SwipeVertical) {
+                        set(mapOf(SCROLL_STAGGERED_ENTRANCES to it.toString()))
+                    }
+                    SettingToggle("Preview back swipe", prefs[PREDICTED_SWIPE] != "false", icon = Icons.Rounded.Swipe) {
+                        set(mapOf(PREDICTED_SWIPE to it.toString()))
                     }
                 }
-                HorizontalDivider()
-                SettingToggle("Preview back swipe", prefs[PREDICTED_SWIPE] != "false") {
-                    set(mapOf(PREDICTED_SWIPE to it.toString()))
+            }, second = {
+                SettingsGroup {
+                    SettingToggle("Reduce motion", reducedMotion, icon = Icons.Rounded.MotionPhotosOff,
+                        summary = when {
+                            reducedMotion -> null
+                            appMotion?.systemAnimations == false -> "Android animations are off."
+                            appMotion?.batterySaver == true -> "Battery Saver limits animations and blur."
+                            else -> null
+                        }) { set(mapOf("reducedMotion" to it.toString())) }
+                    SettingToggle("Lightweight effects", prefs["effects"] == "Lite", icon = Icons.Rounded.Bolt) {
+                        set(mapOf("effects" to if (it) "Lite" else "Balanced"))
+                    }
                 }
-                HorizontalDivider()
-                SettingToggle("Lightweight effects", prefs["effects"] == "Lite") {
-                    set(mapOf("effects" to if (it) "Lite" else "Balanced"))
-                }
-            }
+            })
         }
         else -> Unit
     }
 }
 
 @Composable
-private fun AppearanceDescription(text: String) {
-    Text(text, color = Muted, style = MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
-private fun AppearanceOptions(options: List<String>, selected: String, onSelect: (String) -> Unit) {
-    ChoiceStrip("Options", options, selected, onSelect)
+private fun ThemeTile(dark: Boolean, active: Boolean, choose: () -> Unit) {
+    val fill = if (dark) Color(0xFF191824) else Color(0xFFF6F5FF)
+    val ink = fill.readableInk()
+    val outline = RoundedCornerShape(26.dp)
+    Column(Modifier.fillMaxWidth().clip(outline).background(fill)
+        .then(if (active) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, outline) else Modifier)
+        .selectable(active, role = Role.RadioButton, onClick = choose).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Icon(if (dark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode, null, Modifier.size(32.dp), tint = ink)
+            if (active) Icon(Icons.Rounded.CheckCircle, null, tint = ink)
+        }
+        Text(if (dark) "Dark" else "Light", color = ink, style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold)
+    }
 }
 
 @Composable
 private fun PreviewPhone(label: String, content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val width = minOf(220.dp, maxWidth)
+        val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+        val width = if (LocalSettingsSplit.current) minOf(220.dp, maxWidth, ((height - 118.dp) / 2).coerceAtLeast(128.dp))
+            else minOf(220.dp, maxWidth)
         val outline = RoundedCornerShape(20.dp)
         Layout(
             content = { Box(Modifier.fillMaxSize()) { content() } },

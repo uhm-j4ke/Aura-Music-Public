@@ -93,6 +93,13 @@ class S23Screenshots {
         "Selection", "Local", "Downloads", "Playlist", "Artist", "Album", "Pair", "Transitions", "Bulk", "Folder", "ImportHelp",
         "PairBars", "PairRepeat", "PlaylistEnd", "Flow", "FlowScan", "FlowStreams", "FlowPaused", "FlowPartial", "BeatMatch", "Wheel", "MoreMenu"))
     @Test fun settings() = scan(SettingsPage.entries.map { "Settings-${it.name}" })
+    @Test fun settingsWide() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = device.copy(orientation = ScreenOrientation.LANDSCAPE))
+        scan(SettingsPage.entries.map { "Settings-${it.name}" }, landscape = true)
+    }
+    @Test fun settingsLargeText() =
+        scan(SettingsPage.entries.map { "Settings-${it.name}" }, large = true)
+
     @Test fun playback() = scan(listOf("Player", "FullCover", "Video", "Queue", "Timer", "Lyrics") +
         (0..5).map { "Recap$it" })
     @Test fun largeText() = scan(listOf("Home", "Search", "Library", "Selection", "Local", "Playlist", "Pair",
@@ -460,15 +467,12 @@ class S23Screenshots {
                 SettingsPage.YouTube -> YouTubeSettings(true, "Mira Cole", "mira@example.com", null, {}, {})
                 SettingsPage.Accounts -> {
                     ProfileSettings(AuraProfile("Mira Cole", song.artwork), {}, {}, {})
-                    if (!LocalSettingsSplit.current) SettingsPanel(spacing = 0.dp) {
-                        SettingsLink(SettingsPage.YouTube, "Mira Cole", {})
-                        HorizontalDivider()
-                        SettingsLink(SettingsPage.Analytics, null, {})
-                    }
+                    if (!LocalSettingsSplit.current) SettingsLinks(
+                        SettingsPage.YouTube to "Mira Cole", SettingsPage.Analytics to null, open = {})
                 }
                 SettingsPage.AppIcon -> LauncherIconChoices(LauncherIcon.Halo) {}
                 SettingsPage.Management -> ManagementSettings(false, {}, {}, {}) {
-                    if (!LocalSettingsSplit.current) SettingsPanel { SettingsLink(SettingsPage.LowEnergy, "Off", {}) }
+                    if (!LocalSettingsSplit.current) SettingsLinks(SettingsPage.LowEnergy to "Off", open = {})
                     PlaybackEngineSettings(false, false) {}
                 }
                 SettingsPage.Downloads -> DownloadSettings(prefs + ("smartDownloads" to "true"),
