@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.Layout
@@ -164,18 +165,24 @@ private fun ThemeTile(dark: Boolean, active: Boolean, choose: () -> Unit) {
 @Composable
 private fun PreviewPhone(label: String, content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-        val width = if (LocalSettingsSplit.current) minOf(220.dp, maxWidth, ((height - 118.dp) / 2).coerceAtLeast(128.dp))
-            else minOf(220.dp, maxWidth)
-        val outline = RoundedCornerShape(20.dp)
+        val config = LocalConfiguration.current
+        val landscape = config.screenWidthDp > config.screenHeightDp
+        val sourceWidth = if (landscape) 772.dp else 390.dp
+        val sourceHeight = if (landscape) 390.dp else 772.dp
+        val width = minOf(if (landscape) 440.dp else 220.dp, maxWidth)
+        val outline = RoundedCornerShape(if (landscape) 15.dp else 20.dp)
         Layout(
-            content = { Box(Modifier.fillMaxSize()) { content() } },
-            modifier = Modifier.width(width).height(width * 1.98f).clip(outline)
+            content = {
+                CompositionLocalProvider(LocalLandscapeBrowse provides landscape, LocalTabletBrowse provides false) {
+                    Box(Modifier.fillMaxSize()) { content() }
+                }
+            },
+            modifier = Modifier.width(width).height(width * (if (landscape) 390f / 772f else 1.98f)).clip(outline)
                 .background(Color(0xFF161C17)).border(1.dp, LocalContentColor.current.copy(alpha = .4f), outline)
                 .clearAndSetSemantics { contentDescription = label },
         ) { children, constraints ->
-            val phoneWidth = 390.dp.roundToPx()
-            val phoneHeight = 772.dp.roundToPx()
+            val phoneWidth = sourceWidth.roundToPx()
+            val phoneHeight = sourceHeight.roundToPx()
             val phone = children.single().measure(Constraints.fixed(phoneWidth, phoneHeight))
             val scale = constraints.maxWidth.toFloat() / phoneWidth
             layout(constraints.maxWidth, constraints.maxHeight) {
@@ -228,7 +235,7 @@ private fun InterfacePreview(style: InterfaceStyle, track: Track, prefs: Map<Str
             BrowsingDockLayout(
                 dock = { modifier ->
                     FloatingPlaybackDock(track, true, 84_000L, 240_000L, "Home", look.withBackground(LocalDockColours.current.background), false, {}, {}, {}, {},
-                        modifier, layout = effectiveDockLayout(prefs + ("interfaceStyle" to style.label)),
+                        modifier, layout = effectiveDockLayout(prefs + ("interfaceStyle" to style.label), LocalLandscapeBrowse.current),
                         rounded = DockStyle.from(prefs).rounded(style), pill = prefs[PILL_PLAYER] == "true",
                         controlsStyle = playerControlsStyle(prefs, false), navigationMotion = false)
                 },

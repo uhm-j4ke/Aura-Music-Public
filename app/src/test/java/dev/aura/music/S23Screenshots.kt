@@ -93,6 +93,13 @@ class S23Screenshots {
         "Selection", "Local", "Downloads", "Playlist", "Artist", "Album", "Pair", "Transitions", "Bulk", "Folder", "ImportHelp",
         "PairBars", "PairRepeat", "PlaylistEnd", "Flow", "FlowScan", "FlowStreams", "FlowPaused", "FlowPartial", "BeatMatch", "Wheel", "MoreMenu"))
     @Test fun settings() = scan(SettingsPage.entries.map { "Settings-${it.name}" })
+    @Test fun settingsPreviews() {
+        val pages = listOf("Settings-Interface", "Settings-Player")
+        scan(pages)
+        paparazzi.unsafeUpdateConfig(deviceConfig = device.copy(orientation = ScreenOrientation.LANDSCAPE))
+        scan(pages, landscape = true)
+    }
+
     @Test fun settingsWide() {
         paparazzi.unsafeUpdateConfig(deviceConfig = device.copy(orientation = ScreenOrientation.LANDSCAPE))
         scan(SettingsPage.entries.map { "Settings-${it.name}" }, landscape = true)
