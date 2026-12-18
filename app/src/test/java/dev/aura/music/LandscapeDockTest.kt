@@ -116,13 +116,22 @@ class LandscapeDockTest {
                                 Box(Modifier.fillMaxSize().background(look.background).drawWithContent {
                                     drawContent()
                                     val home = control("Home").boundsInRoot
-                                    assertEquals(name, if (rounded) 48f else 50f, home.height, 1f)
+                                    val floating = layout == DockLayout.Floating
+                                    assertEquals(name, if (rounded || floating) 48f else 50f, home.height, 1f)
                                     assertTrue(control("Library").boundsInRoot.left > home.right)
                                     fun has(label: String) = find(root.semanticsOwner.unmergedRootSemanticsNode) {
                                         it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
                                     } != null
-                                    assertEquals(name, active && themed && !wide && !pill, has("Previous track"))
-                                    assertEquals(name, active, has("Pause"))
+                                    assertEquals(name, active && themed && !wide && !pill && !floating, has("Previous track"))
+                                    assertEquals(name, active && !floating, has("Pause"))
+                                    assertEquals(name, active && floating, has("Expand mini-player"))
+                                    if (active && floating) {
+                                        val cover = control("Expand mini-player")
+                                        assertEquals(name, 64f, cover.boundsInRoot.height, 1f)
+                                        assertEquals(name, home.center.y, cover.boundsInRoot.center.y, 1f)
+                                        val actions = cover.config[SemanticsActions.CustomActions].map { it.label }
+                                        assertTrue(name, actions.containsAll(listOf("Previous track", "Next track", "Pause", "Open player")))
+                                    }
                                     if (active && pill) {
                                         assertFalse(name, has("Next track"))
                                         assertTrue(name, has("Playback position"))
