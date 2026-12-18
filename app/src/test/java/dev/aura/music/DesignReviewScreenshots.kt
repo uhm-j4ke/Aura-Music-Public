@@ -465,6 +465,7 @@ class DesignReviewScreenshots {
     fun auraIcon() {
         paparazzi.snapshot("10-aura-icon") {
             Theme(false) {
+                val markScale = LAUNCHER_PREVIEW_SCALE
                 Column(
                     Modifier.fillMaxSize().background(Color(0xFF111118)).padding(32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -492,8 +493,8 @@ class DesignReviewScreenshots {
                             painterResource(R.drawable.ic_aura_halo_front),
                             "Aura icon",
                             Modifier.fillMaxSize().graphicsLayer {
-                                scaleX = 1.45f
-                                scaleY = 1.45f
+                                scaleX = markScale
+                                scaleY = markScale
                             },
                         )
                     }
@@ -509,8 +510,8 @@ class DesignReviewScreenshots {
                                 painterResource(R.drawable.ic_aura_halo_front),
                                 null,
                                 Modifier.fillMaxSize().graphicsLayer {
-                                    scaleX = 1.45f
-                                    scaleY = 1.45f
+                                    scaleX = markScale
+                                    scaleY = markScale
                                 },
                             )
                         }
@@ -525,8 +526,8 @@ class DesignReviewScreenshots {
                                 tint = Color(0xFF283325),
                                 modifier =
                                     Modifier.fillMaxSize().graphicsLayer {
-                                        scaleX = 1.45f
-                                        scaleY = 1.45f
+                                        scaleX = markScale
+                                        scaleY = markScale
                                     },
                             )
                         }
@@ -1269,22 +1270,39 @@ class DesignReviewScreenshots {
         val context = paparazzi.context
         for ((icon, alias) in expected) {
             org.junit.Assert.assertEquals("dev.aura.music.$alias", icon.component("dev.aura.music").className)
-            val bitmap = android.graphics.Bitmap.createBitmap(108, 108, android.graphics.Bitmap.Config.ARGB_8888)
-            val drawable = context.getDrawable(icon.foreground)!!
-            drawable.setBounds(0, 0, 108, 108)
-            drawable.draw(android.graphics.Canvas(bitmap))
-            var opaque = 0
-            for (y in 0..107) for (x in 0..107) {
-                if (android.graphics.Color.alpha(bitmap.getPixel(x, y)) <= 12) continue
-                opaque++
-                val dx = x + .5f - 54f
-                val dy = y + .5f - 54f
-                org.junit.Assert.assertTrue("$icon exceeds the 66dp safe circle", dx * dx + dy * dy <= 33f * 33f)
+            // Render both real inset layers directly. Layoutlib lacks the device icon mask.
+            val resources = when (icon) {
+                LauncherIcon.Halo -> listOf(R.drawable.ic_aura_halo_front_inset, R.drawable.ic_aura_halo_mono_inset)
+                LauncherIcon.Orbit -> listOf(R.drawable.ic_aura_orbit_front_inset, R.drawable.ic_aura_orbit_mono_inset)
+                LauncherIcon.Crest -> listOf(R.drawable.ic_aura_crest_front_inset, R.drawable.ic_aura_crest_mono_inset)
+                LauncherIcon.Ember -> listOf(R.drawable.ic_aura_ember_front_inset, R.drawable.ic_aura_ember_mono_inset)
             }
-            org.junit.Assert.assertTrue("$icon did not render", opaque > 200)
+            for (resource in resources) {
+                val layer = requireNotNull(context.getDrawable(resource))
+                val side = 324 // 108dp at 3x
+                val bitmap = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888)
+                layer.setBounds(0, 0, side, side)
+                layer.draw(android.graphics.Canvas(bitmap))
+                val child = requireNotNull((layer as android.graphics.drawable.InsetDrawable).drawable)
+                val bounds = child.bounds
+                org.junit.Assert.assertEquals("$icon centred", side, bounds.left + bounds.right)
+                org.junit.Assert.assertEquals("$icon centred", side, bounds.top + bounds.bottom)
+                org.junit.Assert.assertEquals("$icon width", side * .82f, bounds.width().toFloat(), 2f)
+                org.junit.Assert.assertEquals("$icon height", side * .82f, bounds.height().toFloat(), 2f)
+                var opaque = 0
+                for (y in 0 until side) for (x in 0 until side) {
+                    if (android.graphics.Color.alpha(bitmap.getPixel(x, y)) <= 12) continue
+                    opaque++
+                    val dx = (x + .5f) / 3f - 54f
+                    val dy = (y + .5f) / 3f - 54f
+                    org.junit.Assert.assertTrue("$icon exceeds the 66dp safe circle", dx * dx + dy * dy <= 33f * 33f)
+                }
+                org.junit.Assert.assertTrue("$icon did not render", opaque > 1200)
+            }
         }
         paparazzi.snapshot("78-launcher-safe-masks") {
             Theme(true) {
+                val markSize = 82.dp * LAUNCHER_PREVIEW_SCALE
                 Column(Modifier.fillMaxSize().background(Color(0xFFF1F0EF)).padding(28.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
                     Heading("Aura launcher", "Round and rounded-square masks")
                     for (icon in LauncherIcon.entries) {
@@ -1292,7 +1310,7 @@ class DesignReviewScreenshots {
                             for (mask in listOf(CircleShape, RoundedCornerShape(26.dp), RoundedCornerShape(18.dp))) {
                                 Box(Modifier.size(82.dp).clip(mask), contentAlignment = Alignment.Center) {
                                     Image(painterResource(icon.background), null, Modifier.matchParentSize())
-                                    Image(painterResource(icon.foreground), icon.name, Modifier.requiredSize(123.dp))
+                                    Image(painterResource(icon.foreground), icon.name, Modifier.requiredSize(markSize))
                                 }
                             }
                         }

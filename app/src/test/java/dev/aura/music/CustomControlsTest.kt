@@ -40,20 +40,87 @@ class CustomControlsTest {
         return requireNotNull(find(root.semanticsOwner.unmergedRootSemanticsNode)) { "Missing $label" }
     }
 
-    private suspend fun touch(start: Offset, end: Offset = start) {
+    private suspend fun touch(start: Offset, end: Offset = start, hold: Long = 80L) {
         val down = SystemClock.uptimeMillis()
         fun send(action: Int, point: Offset) {
             val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, point.x, point.y, 0)
             try { view.dispatchTouchEvent(e) } finally { e.recycle() }
         }
         send(MotionEvent.ACTION_DOWN, start)
-        delay(80)
+        delay(hold)
         if (start != end) { send(MotionEvent.ACTION_MOVE, end); delay(80) }
         send(MotionEvent.ACTION_UP, end)
         delay(240)
     }
 
     private suspend fun tap(label: String) = touch(control(label).boundsInRoot.center)
+
+    @Test fun floatingDockRestingPlayerAndNavigation() {
+        view = ComposeView(paparazzi.context)
+        val song = Track("prism", "Night Drive", "Aura", duration = 200000L)
+        var skips = 0
+        var previous = 0
+        var opens = 0
+        var playing by mutableStateOf(false)
+        var tab by mutableStateOf("Home")
+        var checked = false
+        view.setContent {
+            root = LocalView.current as RootForTest
+            val look = appInterfaceLook(InterfaceStyle.Pulse, null, false, false)
+            MaterialTheme {
+                CompositionLocalProvider(LocalArtworkPreview provides { _, frame ->
+                    Box(frame.background(Brush.linearGradient(listOf(Color(0xFFFF8DAA), Color(0xFF493584)))))
+                }) {
+                    Box(Modifier.fillMaxSize()) {
+                        AppBackgroundSurface(look, AppBackground.Drift, null, false, false)
+                        FloatingPlaybackDock(song, playing, 24000L, song.duration, tab, look, false,
+                            { tab = it }, { opens++ }, { playing = !playing }, { skips++ },
+                            Modifier.align(Alignment.BottomCenter), onPrevious = { previous++ }, layout = DockLayout.Floating)
+                    }
+                }
+            }
+            LaunchedEffect(Unit) {
+                delay(400)
+                val dp = view.resources.displayMetrics.density
+                fun bounds(name: String) = control(name).boundsInRoot
+                val album = bounds("Expand mini-player")
+                assertEquals(64 * dp, album.width, 1f)
+                assertEquals(album.height, album.width, 1f)
+                assertEquals(16 * dp, album.left - bounds("Library").right, 2f)
+                for (name in listOf("Home", "Search", "Library")) {
+                    val target = bounds(name)
+                    assertTrue(target.width >= 48 * dp - 1 && target.height >= 48 * dp - 1)
+                    assertEquals(album.center.y, target.center.y, 1f)
+                }
+                touch(album.center, album.center - Offset(58 * dp, 0f))
+                assertEquals(1, skips)
+                touch(album.center, album.center + Offset(58 * dp, 0f))
+                assertEquals(1, previous)
+                tap("Expand mini-player")
+                tap("Play")
+                assertTrue(playing)
+                tap("Pause")
+                assertFalse(playing)
+                tap("Show navigation")
+                assertTrue(bounds("Library").bottom <= bounds("Search").top + 1)
+                assertTrue(bounds("Search").bottom <= bounds("Home").top + 1)
+                tap("Library")
+                assertEquals("Library", tab)
+                assertEquals(0, opens)
+                val anchor = bounds("Show navigation").center
+                touch(anchor, anchor - Offset(0f, 62 * dp), hold = 750)
+                assertEquals("Search", tab)
+                tap("Night Drive")
+                assertEquals(1, opens)
+                tap("Collapse mini-player")
+                tap("Home")
+                assertEquals("Home", tab)
+                checked = true
+            }
+        }
+        paparazzi.gif(view, name = "floating-dock", start = 0, end = 6700, fps = 10)
+        assertTrue(checked)
+    }
 
     @Test fun pillButtonsAndSwipeKeepPlayerClosed() {
         view = ComposeView(paparazzi.context)
@@ -148,15 +215,15 @@ class CustomControlsTest {
                 delay(500)
                 assertTrue(runCatching { control("Auto") }.isFailure)
                 assertTrue(runCatching { control("Theme") }.isFailure)
-                for (choice in listOf("Unified", "Split")) {
+                for (choice in listOf("Unified", "Split", "Floating")) {
                     tap(choice)
                     assertEquals(original + mapOf(DOCK_LAYOUT_OVERRIDE to choice, PILL_PLAYER to "false"), prefs)
-                    assertEquals(if (choice == "Unified") DockLayout.Unified else DockLayout.Split, effectiveDockLayout(prefs))
+                    assertEquals(DockLayout.valueOf(choice), effectiveDockLayout(prefs))
                 }
                 checked = true
             }
         }
-        paparazzi.gif(view, name = "dock-layout", start = 0, end = 2100, fps = 10)
+        paparazzi.gif(view, name = "dock-layout", start = 0, end = 2700, fps = 10)
         assertTrue(checked)
     }
 

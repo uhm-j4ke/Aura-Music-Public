@@ -34,7 +34,14 @@ internal fun FloatingPlaybackDock(
     dockSearch: DockSearch? = null,
     rounded: Boolean = LocalUniqueInterface.current,
     pill: Boolean = false,
+    albumTint: Color? = null,
 ) {
+    if (layout == DockLayout.Floating) {
+        PrismDock(track, playing, playbackRequested, position, duration, selected, look, albumTint,
+            navigationMotion, rounded, minimise, countdownEnabled, dockSearch, modifier, artworkModifier,
+            onNavigate, onOpen, onToggle, onPrevious, onNext, onProgressVisible)
+        return
+    }
     if (LocalLandscapeBrowse.current) {
         LandscapeDock(track, playbackRequested, position, duration, selected, look, navigationMotion,
             onNavigate, onOpen, onToggle, onNext, onPrevious, modifier, artworkModifier,

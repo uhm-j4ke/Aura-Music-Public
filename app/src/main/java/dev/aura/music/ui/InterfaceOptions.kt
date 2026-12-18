@@ -8,7 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalConfiguration
@@ -43,37 +42,20 @@ private val colourNames = mapOf(BROWSE_COLOUR to "App background", DOCK_COLOUR t
 internal val swatches = listOf("141418", "FFFFFF", "343341", "FF876F", "FFCA64", "55E6A5", "74C1FF", "BB99FF", "FF92BB")
 
 @Composable
-internal fun ColourPanel(prefs: Map<String, String>, set: (Map<String, String>) -> Unit) {
-    var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    SettingsPanel(spacing = 0.dp) {
-        Text("Custom colours", style = MaterialTheme.typography.titleMedium)
-        colourNames.forEach { (key, title) ->
-            val colour = parseColour(prefs[key])
-            Row(Modifier.fillMaxWidth().clickable { editing = key }.heightIn(min = 56.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(28.dp).border(1.dp, LocalContentColor.current.copy(.4f), CircleShape)
-                    .background(colour ?: Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
-                    if (colour == null) Icon(Icons.Rounded.Palette, null, Modifier.size(18.dp))
-                }
-                Text(title, Modifier.weight(1f))
-                Text(colour?.let { "#" + prefs[key] } ?: "Default", style = MaterialTheme.typography.labelMedium)
-                Icon(Icons.Rounded.ChevronRight, null)
-            }
-        }
-    }
-    editing?.let { key ->
-        ColourEditor(
-            title = colourNames.getValue(key), initial = prefs[key], saved = savedColours(prefs[SAVED_COLOURS]),
-            savePalette = { set(mapOf(SAVED_COLOURS to it.joinToString(","))) },
-            apply = { value ->
-                val choices = if (key == BROWSE_COLOUR && value.isNotEmpty())
-                    mapOf(key to value, SOLID_BLACK_BACKGROUND to "false") else mapOf(key to value)
-                set(choices)
-                editing = null
-            },
-            close = { editing = null },
-        )
-    }
+internal fun BackgroundColourEditor(
+    key: String, prefs: Map<String, String>, set: (Map<String, String>) -> Unit, close: () -> Unit,
+) {
+    ColourEditor(
+        title = colourNames.getValue(key), initial = prefs[key], saved = savedColours(prefs[SAVED_COLOURS]),
+        savePalette = { set(mapOf(SAVED_COLOURS to it.joinToString(","))) },
+        apply = { value ->
+            val choices = if (key == BROWSE_COLOUR && value.isNotEmpty())
+                mapOf(key to value, SOLID_BLACK_BACKGROUND to "false") else mapOf(key to value)
+            set(choices)
+            close()
+        },
+        close = close,
+    )
 }
 
 internal fun Color.needsDockOutline(background: Color): Boolean {

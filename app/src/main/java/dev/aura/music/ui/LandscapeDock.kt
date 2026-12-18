@@ -224,7 +224,7 @@ private fun LandscapePlayer(
 }
 
 @Composable
-private fun SearchNavigation(
+internal fun SearchNavigation(
     search: DockSearch?, navigate: (String) -> Unit, ink: Color, fraction: Float, initial: Dp, rounded: Boolean,
 ) {
     val margin = androidx.compose.ui.unit.lerp((initial / 6 - 24.dp).coerceAtLeast(4.dp), 4.dp, fraction)

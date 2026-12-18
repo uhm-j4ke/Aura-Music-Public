@@ -62,10 +62,6 @@ private val portableBooleans = setOf(
 private val portableChoices = mapOf(
     CROSSFADE_SECONDS to crossfadeChoices.map { it.toString() }.toSet(),
     "theme" to setOf("Light", "Dark"),
-    "appBackground:Classic" to setOf("Solid", "ArtworkBlur"),
-    "appBackground:Spotify" to setOf("Solid", "ArtworkBlur"),
-    "appBackground:Pulse" to setOf("Solid", "ArtworkBlur"),
-    "appBackground:Ember" to setOf("Solid", "ArtworkBlur"),
     "interfaceStyle" to setOf("Classic", "Pulse", "Expressive", "Unique", "Spotify", "Ember"),
     "playerLayout" to setOf("Classic", "Pulse", "Original", "Apple inspired", "Expressive", "Material expressive", "Unique", "Spotify", "Ember"),
     dev.aura.music.ui.EMBER_PLAYER_BACKGROUND to setOf("Solid", "Blur", "FullCover", "Colours"),
@@ -75,7 +71,7 @@ private val portableChoices = mapOf(
     "backdropVersion" to setOf("3"),
     "appearanceVersion" to setOf("2"),
     dev.aura.music.ui.DOCK_STYLE to dev.aura.music.ui.DockStyle.entries.map { it.name }.toSet(),
-    dev.aura.music.ui.DOCK_LAYOUT_OVERRIDE to setOf("Auto", "Unified", "Split"),
+    dev.aura.music.ui.DOCK_LAYOUT_OVERRIDE to (dev.aura.music.ui.DockLayout.entries.map { it.name }.toSet() + "Auto"),
     "dockLayout" to setOf("Unified", "Split"),
     "uniqueDockLayout" to setOf("Unified", "Split"),
     "pulseDockLayout" to setOf("Unified", "Split"),
@@ -89,7 +85,10 @@ private val portableChoices = mapOf(
     "spotifyPlaylistView" to setOf("Grid", "List"),
     "libraryPlaylistSort" to setOf("Recent", "Title", "ReverseTitle"),
     "libraryLocalSort" to setOf("Recent", "Title", "ReverseTitle"),
-) + AudioQualitySetting.entries.associate { setting ->
+) + dev.aura.music.ui.InterfaceStyle.available.associate { style ->
+    dev.aura.music.ui.appBackgroundKey(style) to dev.aura.music.ui.AppBackground.entries
+        .filterNot { it == dev.aura.music.ui.AppBackground.Black }.map { it.name }.toSet()
+} + AudioQualitySetting.entries.associate { setting ->
     setting.key to audioQualityChoices.values.map { it.name }.toSet()
 } + dev.aura.music.ui.InterfaceStyle.available.associate {
     "landscape:${dev.aura.music.ui.libraryViewPreference(it)}" to setOf("Grid", "List")

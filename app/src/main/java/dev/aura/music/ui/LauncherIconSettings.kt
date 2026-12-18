@@ -117,8 +117,13 @@ internal fun LauncherIconSettings() {
     if (failed) Text("Couldn't update the launcher icon.", color = MaterialTheme.colorScheme.error)
 }
 
+// Android masks the central 72dp of a 108dp adaptive icon. Compose draws the original
+// bitmap, so reproduce the launcher layer's inset without shrinking its background.
+internal const val LAUNCHER_PREVIEW_SCALE = (108f / 72f) * .82f
+
 @Composable
 internal fun LauncherIconChoices(selected: LauncherIcon, enabled: Boolean = true, onSelect: (LauncherIcon) -> Unit) {
+    val markSize = 54.dp * LAUNCHER_PREVIEW_SCALE
     SettingsPanel {
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             LauncherIcon.entries.forEach { icon ->
@@ -135,7 +140,7 @@ internal fun LauncherIconChoices(selected: LauncherIcon, enabled: Boolean = true
                 ) {
                     Box(Modifier.size(54.dp).clip(RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
                         Image(painterResource(icon.background), null, Modifier.matchParentSize())
-                        Image(painterResource(icon.foreground), null, Modifier.requiredSize(81.dp))
+                        Image(painterResource(icon.foreground), null, Modifier.requiredSize(markSize))
                     }
                     SingleLineLabel(icon.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     if (checked) Icon(Icons.Rounded.Check, null)

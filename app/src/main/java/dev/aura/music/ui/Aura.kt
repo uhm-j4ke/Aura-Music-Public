@@ -371,7 +371,8 @@ fun Aura(vm: MainViewModel) {
                             rounded = DockStyle.from(prefs).rounded(interfaceStyle),
                             pill = prefs[PILL_PLAYER] == "true",
                             onPrevious = vm::previous,
-                            minimise = if (landscape) prefs[LANDSCAPE_MINIMISE] != "false" else prefs["dockMinimised"] == "true",
+                            minimise = minimiseDock(prefs, landscape),
+                            albumTint = coverLook.accents.firstOrNull().takeIf { hasArtwork && !solidBlack },
                             dockSearch = if (landscape && tab == "Search" && currentPage.route == null)
                                 DockSearch(vm.query, vm.filter, { vm.search(it) }, { vm.search(kind = it) }) else null,
                             countdownEnabled = !fullscreen,

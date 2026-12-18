@@ -12,6 +12,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LandscapeGlassTest {
+    @Test fun floatingControlsFitAndWallpapersSurviveBackups() {
+        for (width in listOf(252, 292, 332, 384, 560, 800, 1024)) {
+            val resting = prismWidths(width.dp, true, 0f, false)
+            assertEquals(64.dp, resting.player)
+            assertTrue(resting.tabs >= 160.dp)
+            for (fraction in listOf(0f, .25f, .5f, .75f, 1f)) {
+                for (search in listOf(false, true)) {
+                    if (search && width < 428) continue
+                    val frame = prismWidths(width.dp, true, fraction, search)
+                    assertTrue(frame.tabs >= (if (search) 260.dp else 64.dp))
+                    assertTrue(frame.tabs + frame.player + 8.dp <= width.dp)
+                    assertTrue(frame.player >= 64.dp)
+                    if (fraction == 1f) assertTrue(frame.player >= 160.dp)
+                }
+            }
+            assertEquals(0.dp, prismWidths(width.dp, false, 1f, false).player)
+        }
+        val dock = dockChoiceSettings("Floating")
+        assertTrue(minimiseDock(dock, false))
+        assertFalse(minimiseDock(dock + ("dockMinimised" to "false"), false))
+        assertFalse(minimiseDock(emptyMap(), false))
+        for (style in InterfaceStyle.available) {
+            for (mode in AppBackground.entries.filter { it.wallpaper != null }) {
+                val prefs = dock + appBackgroundSettings(style, mode)
+                val restored = portableLibrarySettings(prefs)
+                assertEquals(mode, appBackground(restored, style))
+                assertEquals(DockLayout.Floating, effectiveDockLayout(restored))
+            }
+        }
+    }
+
     @Test fun pillAndLegacyLayoutsRoundTripWithoutOverwritingIcons() {
         val old = mapOf(DOCK_LAYOUT_OVERRIDE to "Unified", DOCK_STYLE to "Rounded", "pulseDockLayout" to "Split")
         val pill = old + dockChoiceSettings("Pill")

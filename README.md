@@ -1,16 +1,22 @@
-# Aura 1.0.1
+# Aura 1.0.2 — Prism
 
-![Aura 1.0.1 · Meet Halo](docs/posters/1.0.1/aura.jpg)
+![Aura 1.0.2 — Prism](docs/posters/1.0.2/aura.jpg)
 
 Stream music, play local files and take your library offline. Build a playlist, let Aura Flow arrange it by sound or edit the transition between any two songs.
 
 [**Download Aura for Android**](https://github.com/uhm-j4ke/Aura-Music-Public/releases/latest) · [Release history](https://github.com/uhm-j4ke/Aura-Music-Public/releases) · Android 8.0 and newer
 
+## New in Prism
+
+Choose **Settings → Appearance → Dock → Floating** for a compact corner dock. Tap the cover to expand the player, tap the title to open Now Playing or swipe sideways to change songs. With the player expanded, tap the navigation button or hold and slide up to switch sections. Floating works with Liquid Glass on or off.
+
+In **Appearance → Background**, choose Drift, Halo, Aurora or Flare. The four soft-focus wallpapers sit behind your music. You can still use artwork or a solid colour and set separate colours for the dock and its buttons.
+
 ## App icons
 
 ![Halo, Orbit, Crest and Ember](docs/posters/1.0.1/icons.jpg)
 
-Halo is the new default. Choose Halo, Orbit, Crest or Ember in **Settings → Appearance → App icon**. Changing the icon leaves your colours and player layout alone.
+The four launcher marks are 18% smaller. Halo remains the default. Choose Halo, Orbit, Crest or Ember in **Settings → Appearance → App icon**. Changing the icon leaves your colours and player layout alone.
 
 ## Everyday listening
 
@@ -58,9 +64,9 @@ Choose **Classic**, **Pulse**, **Spotify** or **Ember** separately for browsing 
 - **Beat matching** — Flow estimates tempo, key and energy on your device. Compatible tracks line up on the beat and gently return to normal speed. Use Match beats between two songs in Mix to fine-tune and save a transition.
 - **Playlist Mix** — Turn on Mix in a saved playlist. Tap Mix between tracks, or beside the outgoing song in landscape, to preview and save a transition. Tap the duration to adjust seconds, bars or beat offset. Open Volume, Bass EQ or Effects for more control. The playlist sampler is in the playlist menu. Same-album songs play through naturally unless you edit the pair.
 - **Appearance** — Pick separate colours for the app background, dock and dock buttons. Turn on Simple interface for fewer controls, or enable Stagger on scroll in Appearance → Motion.
-- **Dock** — In Settings → Appearance → Dock, choose Unified for one bar, Split for separate bars or Pill for two matching capsules. Pick Rounded or Standard icons.
+- **Dock** — In Settings → Appearance → Dock, choose Unified for one bar, Split for separate bars, Pill for two matching capsules or Floating for a compact corner dock. Pick Rounded or Standard icons.
 - **Pill player** — Tap the cover or title to open the player, or use the button on the right to play or pause. Swipe left for the next track or right for the previous one. The wave beneath the title shows playback progress.
-- **Landscape** — Browse up to five Library covers per row on phones and see two columns of search results when there’s room. Scroll a playlist under floating controls and tap the magnifier to search it. Mix puts the waveform beside the controls. After 10 seconds, the mini-player shrinks to a circular cover and the dock stays centred. Tap it to bring the controls back.
+- **Landscape** — Browse up to five Library covers per row on phones and see two columns of search results when there’s room. Scroll a playlist under floating controls and tap the magnifier to search it. Mix puts the waveform beside the controls. With minimisation enabled, the mini-player shrinks to a circular cover after 10 seconds. Tap it to bring the controls back.
 - **Settings** — On tablets and landscape phones, choose a section on the left and edit its settings on the right. Expand Appearance to find Dock and Motion.
 - **Tablet mode** — Home and Library fit more covers in each row. Search shows two columns when there’s room. Aura adapts automatically as you rotate or resize the window.
 - **Liquid Glass** — On Android 13 and newer, turn on Liquid Glass in Appearance to see the background through the dock, floating playlist controls, playback button and menus, including the queue and Customise Home. Your colour choices still apply.

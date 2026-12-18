@@ -105,32 +105,7 @@ internal fun AppearanceSettings(
             AppearanceOptions(listOf("Dark", "Light"), if (dark) "Dark" else "Light") { set(mapOf("theme" to it)) }
         }
         SettingsPage.AppIcon -> LauncherIconSettings()
-        SettingsPage.Background -> {
-            ColourPanel(prefs, set)
-            SettingsPanel {
-                Text("App background", style = MaterialTheme.typography.titleMedium)
-                if (parseColour(prefs[BROWSE_COLOUR]) != null) {
-                    AppearanceDescription("Choosing a background replaces your custom colour.")
-                }
-                AppearanceOptions(AppBackground.entries.map { it.label }, interfaceBackground) { label ->
-                    set(appBackgroundSettings(interfaceStyle, AppBackground.entries.first { it.label == label }) + (BROWSE_COLOUR to ""))
-                }
-            }
-            SettingsPanel {
-                Text("Now Playing background", style = MaterialTheme.typography.titleMedium)
-                val options = PlayerBackground.options(playerLayout)
-                AppearanceOptions(options.map { it.label }, playerBackground.label) { label ->
-                    set(options.first { it.label == label }.settings(playerLayout))
-                }
-                if (currentTrack?.artwork != null && playerBackground in setOf(PlayerBackground.Colours, PlayerBackground.Blur)) {
-                    val look = rememberPlayerLook(currentTrack.artwork)
-                    Box(Modifier.fillMaxWidth().height(66.dp).clip(RoundedCornerShape(12.dp))) {
-                        ArtworkBackdrop(look, moving = false)
-                        if (playerBackground == PlayerBackground.Blur) PlayerSoftCover(currentTrack.artwork, look.foreground)
-                    }
-                }
-            }
-        }
+        SettingsPage.Background -> BackgroundSettings(prefs, currentTrack, set)
         SettingsPage.Dock -> DockSettings(prefs, currentTrack, set)
         SettingsPage.Motion -> {
             SettingsPanel {

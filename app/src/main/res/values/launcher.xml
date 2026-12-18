@@ -1,0 +1,4 @@
+<resources>
+    <!-- Both normal and themed marks retain 82% of the original 108dp layer. -->
+    <fraction name="launcher_mark_inset">9%</fraction>
+</resources>

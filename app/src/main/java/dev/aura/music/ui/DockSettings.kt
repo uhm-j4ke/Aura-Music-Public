@@ -29,6 +29,10 @@ internal fun restoreDockChoice(settings: Map<String, String>) =
     if (DOCK_LAYOUT_OVERRIDE in settings && PILL_PLAYER !in settings) settings + (PILL_PLAYER to "false")
     else settings
 
+internal fun minimiseDock(prefs: Map<String, String>, wide: Boolean) =
+    if (wide) prefs[LANDSCAPE_MINIMISE] != "false" else
+        prefs["dockMinimised"]?.let { it == "true" } ?: (effectiveDockLayout(prefs) == DockLayout.Floating)
+
 @Composable
 internal fun DockSettings(
     prefs: Map<String, String>, track: Track?, set: (Map<String, String>) -> Unit,
@@ -38,7 +42,7 @@ internal fun DockSettings(
     val style = dockIconChoice(prefs)
     SettingsPanel {
         Text("Layout", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        ChoiceStrip("Layout", listOf("Unified", "Split", "Pill"), choice,
+        ChoiceStrip("Layout", listOf("Unified", "Split", "Pill", "Floating"), choice,
             { set(dockChoiceSettings(it)) })
         DockPreview(prefs, track)
         Text("Navigation icons", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -47,10 +51,10 @@ internal fun DockSettings(
     }
     SettingsPanel(spacing = 2.dp) {
         Text("Minimise after 10 seconds", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        SettingToggle("Phone portrait", prefs["dockMinimised"] == "true") {
+        SettingToggle("Phone portrait", minimiseDock(prefs, false)) {
             set(mapOf("dockMinimised" to it.toString()))
         }
-        SettingToggle("Landscape and tablets", prefs[LANDSCAPE_MINIMISE] != "false") {
+        SettingToggle("Landscape and tablets", minimiseDock(prefs, true)) {
             set(mapOf(LANDSCAPE_MINIMISE to it.toString()))
         }
     }
@@ -102,11 +106,12 @@ private fun DockPreview(prefs: Map<String, String>, current: Track?) {
         Box(Modifier.fillMaxWidth().background(look.background, RoundedCornerShape(18.dp))
             .background(backdrop, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
             val width = if (wide) 590.dp else 390.dp
-            val height = if (wide) 90.dp else 184.dp
+            val height = if (effectiveDockLayout(prefs, wide) == DockLayout.Floating) 200.dp else if (wide) 90.dp else 184.dp
             Layout(content = {
                 FloatingPlaybackDock(sample, playing, if (second) 100_000L else 28_000L, 220_000L,
                     tab, look, false, { tab = it }, { playing = !playing }, { playing = !playing }, change,
                     Modifier.consumeWindowInsets(WindowInsets.safeDrawing), onPrevious = change,
+                    minimise = minimiseDock(prefs, wide),
                     layout = effectiveDockLayout(prefs, wide), pill = prefs[PILL_PLAYER] == "true",
                     rounded = DockStyle.from(prefs).rounded(style), controlsStyle = playerControlsStyle(prefs, false))
             }, modifier = Modifier.widthIn(max = width).fillMaxWidth()) { children, constraints ->

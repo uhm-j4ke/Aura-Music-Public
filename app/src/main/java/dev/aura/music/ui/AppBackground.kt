@@ -1,6 +1,11 @@
 package dev.aura.music.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.luminance
+import dev.aura.music.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -9,8 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-internal enum class AppBackground(val label: String) {
-    Solid("Style colour"), ArtworkBlur("Blurred artwork"), Black("Solid black");
+internal enum class AppBackground(val label: String, val wallpaper: Int? = null) {
+    Solid("Style colour"), ArtworkBlur("Blurred artwork"), Black("Solid black"),
+    Drift("Drift", R.drawable.prism_drift),
+    Halo("Halo", R.drawable.prism_halo),
+    Aurora("Aurora", R.drawable.prism_aurora),
+    Flare("Flare", R.drawable.prism_flare);
 }
 internal val LocalBrowsingBackground = staticCompositionLocalOf { AppBackground.Solid }
 
@@ -53,7 +62,16 @@ internal fun appInterfaceLook(style: InterfaceStyle, cover: PlayerLook?, light: 
 internal fun AppBackgroundSurface(
     look: PlayerLook, mode: AppBackground, artwork: String?, motion: Boolean, solidBlack: Boolean, strong: Boolean = false,
 ) {
-    if (LocalBrowseColour.current != null || solidBlack || mode != AppBackground.ArtworkBlur || artwork.isNullOrBlank()) {
+    if (LocalBrowseColour.current == null && !solidBlack && mode.wallpaper != null) {
+        // Soft-focus assets need no blur pass. Let the same composition fill wide windows.
+        val dark = look.foreground.luminance() > .5f
+        val veil = if (dark) Color.Black.copy(if (strong) .56f else .40f)
+            else Color.White.copy(if (strong) .78f else .67f)
+        Box(Modifier.fillMaxSize()) {
+            Image(painterResource(mode.wallpaper), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
+            Box(Modifier.matchParentSize().background(veil))
+        }
+    } else if (LocalBrowseColour.current != null || solidBlack || mode != AppBackground.ArtworkBlur || artwork.isNullOrBlank()) {
         Box(Modifier.fillMaxSize().background(look.background))
     } else {
         SpotifyLiveBackdrop(look, artwork, motion,

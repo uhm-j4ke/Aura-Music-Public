@@ -114,7 +114,7 @@ internal enum class PlayerBackground(val label: String) {
     )
 }
 internal enum class DockLayout(val label:String) {
-    Unified("Unified"),Split("Split");
+    Unified("Unified"), Split("Split"), Floating("Floating");
     companion object {fun from(value:String?)=entries.firstOrNull{it.label==value} ?: Unified}
 }
 internal fun migrateBackdropPreferences(prefs:Map<String,String>):Map<String,String> =
